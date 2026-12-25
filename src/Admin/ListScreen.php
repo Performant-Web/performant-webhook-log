@@ -100,6 +100,7 @@ final class ListScreen {
 
 		$delivery = absint( $_GET['delivery'] ?? 0 );
 		if ( $delivery > 0 ) {
+			DisabledNotice::render();
 			DetailView::render( $delivery );
 			echo '</div>';
 			return;
@@ -120,6 +121,7 @@ final class ListScreen {
 			}
 		}
 
+		DisabledNotice::render();
 		self::failed_count( $failed );
 		self::filter_form( $filters );
 		$table->display();

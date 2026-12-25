@@ -178,7 +178,7 @@ On top of STANDARDS.md §1.
 | 8 | `Resend\Resender` | Re-runs WooCommerce's delivery for one webhook and resource, marks the row | DeliveryTable, WooCommerce |
 | 9 | `Resend\Guard` | Checks status, rate limit (10 seconds) and existence of the resource | Resender |
 | 10 | `Privacy\Registration` | Registers exporter, eraser and policy text | C13, DeliveryTable |
-| 11 | `Admin\ListScreen` | The list, filters, detail view and the "disabled" notice | DeliveryTable, CauseMap |
+| 11 | `Admin\ListScreen` | The list, filters, detail view and the "disabled" notice (helper `Admin\DisabledNotice`; Dismiss is an `admin-post.php` link with a nonce, not a REST route) | DeliveryTable, CauseMap |
 | 12 | `Admin\SettingsTab` | Per-topic body switch, retention, keep-data | Settings |
 | 13 | `Settings\Settings` | Reads and writes the options | none |
 | 14 | `Rest\Routes` | List, view, delete and resend routes | DeliveryTable, Resender |

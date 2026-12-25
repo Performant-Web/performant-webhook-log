@@ -29,3 +29,4 @@ For each webhook WooCommerce sends: the time, the webhook, its topic, the destin
 * In development.
 * Log each webhook delivery: host, path, code, duration and result; bodies only for topics switched on.
 * Nightly clean-up by age, row cap and 7-day bodies.
+* A notice on our screen when WooCommerce switches a webhook off, with Dismiss.

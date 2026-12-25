@@ -65,7 +65,7 @@ class ListScreenTest extends WP_UnitTestCase {
 		return (string) ob_get_clean();
 	}
 
-	public function test_ten_thousand_rows_use_at_most_four_queries(): void {
+	public function test_ten_thousand_rows_use_at_most_six_queries(): void {
 		$this->bulk( 9000, DeliveryTable::RESULT_DELIVERED );
 		$this->bulk( 1000, DeliveryTable::RESULT_FAILED );
 		$_GET = array(
@@ -85,7 +85,7 @@ class ListScreenTest extends WP_UnitTestCase {
 		remove_filter( 'query', $count );
 
 		fwrite( STDERR, sprintf( "\nListScreen render, 10,000 rows: %d queries, %d ms\n", count( $queries ), $ms ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.Security.EscapeOutput -- Recorded timing.
-		$this->assertLessThanOrEqual( 4, count( $queries ), implode( "\n", $queries ) );
+		$this->assertLessThanOrEqual( 6, count( $queries ), implode( "\n", $queries ) );
 		$this->assertSame( 25, substr_count( $html, 'column-time' ) - 2, 'a header and a footer cell, then 25 body cells' );
 		$this->assertStringContainsString( '1,000 failed in the last 24 hours', $html );
 	}
