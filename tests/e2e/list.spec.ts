@@ -30,6 +30,18 @@ test.describe( 'Log tab', () => {
 		await expect( page.locator( 'table.wp-list-table tbody tr', { hasText: 'Delivered' } ) ).toHaveCount( 0 );
 	} );
 
+	test( 'opens a failed row, shows cause and fix, deletes it', async ( { page } ) => {
+		testsCli( `${ SEED } 5` );
+		await page.goto( SCREEN );
+		await page.locator( 'table.wp-list-table tbody tr', { hasText: 'Failed (500)' } ).first().getByRole( 'link' ).click();
+		await expect( page.getByText( 'How to fix it:' ) ).toBeVisible();
+		await expect( page.getByRole( 'link', { name: 'Learn more' } ) ).toHaveAttribute( 'href', /performantweb\.com\/guides\/webhook-log\// );
+
+		await page.getByRole( 'button', { name: 'Delete this entry' } ).click();
+		await expect( page ).toHaveURL( /page=perfwhlog$/ );
+		await expect( page.locator( 'table.wp-list-table tbody tr' ) ).toHaveCount( 4 );
+	} );
+
 	test( 'shows the empty state with a link to WooCommerce webhooks', async ( { page } ) => {
 		testsCli( `${ SEED } 0` );
 		await page.goto( SCREEN );

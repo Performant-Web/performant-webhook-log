@@ -1,0 +1,202 @@
+<?php
+/**
+ * The detail view of one delivery (SPEC §9 component 11, F3).
+ *
+ * @package Performant\WebhookLog
+ */
+
+namespace Performant\WebhookLog\Admin;
+
+use Performant\WebhookLog\Diagnosis\CauseMap;
+use Performant\WebhookLog\Settings\Settings;
+use Performant\WebhookLog\Store\DeliveryTable;
+
+/**
+ * Prints one row: fields, cause and fix, bodies as plain text, and a Delete button that needs JS.
+ */
+final class DetailView {
+
+	public const SCRIPT = 'perfwhlog-admin';
+
+	/** Query args of the list that the back link keeps. */
+	private const BACK_ARGS = array( 'paged', 'result', 'webhook', 'from', 'to', 's' );
+
+	/**
+	 * Load the script on our screen only, when it shows one entry.
+	 *
+	 * @param string $hook_suffix The admin page's hook suffix.
+	 */
+	public static function enqueue( string $hook_suffix ): void {
+		if ( ! str_ends_with( $hook_suffix, '_page_' . ListScreen::SLUG ) || ! isset( $_GET['delivery'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen choice.
+			return;
+		}
+		wp_enqueue_script( self::SCRIPT, plugins_url( 'assets/js/webhook-log.js', PERFWHLOG_FILE ), array(), PERFWHLOG_VERSION, true );
+		wp_localize_script(
+			self::SCRIPT,
+			'perfwhlogAdmin',
+			array(
+				'root'    => esc_url_raw( rest_url( 'performant-webhook-log/v1/deliveries/' ) ),
+				'nonce'   => wp_create_nonce( 'wp_rest' ),
+				'listUrl' => esc_url_raw( self::back_url() ),
+				'i18n'    => array(
+					'delete'   => __( 'Delete this entry', 'performant-webhook-log' ),
+					'tryAgain' => __( 'Try again', 'performant-webhook-log' ),
+					'failed'   => __( 'The entry could not be deleted.', 'performant-webhook-log' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * The list's URL with the filters it had.
+	 */
+	public static function back_url(): string {
+		$args = array();
+		foreach ( self::BACK_ARGS as $key ) {
+			if ( isset( $_GET[ $key ] ) && is_scalar( $_GET[ $key ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only.
+				$args[ $key ] = sanitize_text_field( wp_unslash( (string) $_GET[ $key ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			}
+		}
+		return add_query_arg( $args, ListScreen::url() );
+	}
+
+	/**
+	 * Print the view of one entry.
+	 *
+	 * @param int $id The row id.
+	 */
+	public static function render( int $id ): void {
+		$back = '<p><a href="' . esc_url( self::back_url() ) . '">&larr; ' . esc_html__( 'Back to the log', 'performant-webhook-log' ) . '</a></p>';
+		$row  = DeliveryTable::get( $id );
+		if ( null === $row ) {
+			echo '<p>' . esc_html__( 'That log entry no longer exists.', 'performant-webhook-log' ) . '</p>' . $back; // phpcs:ignore WordPress.Security.EscapeOutput -- Built above from escaped parts.
+			return;
+		}
+
+		echo $back; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::cause( $row );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		foreach ( self::fields( $row ) as $label => $html ) {
+			echo '<tr><th scope="row">' . esc_html( $label ) . '</th><td>' . $html . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Each value is escaped where it is built.
+		}
+		echo '</tbody></table>';
+		// A place for "Send again" (a later issue).
+		echo '<div id="perfwhlog-resend"></div>';
+		echo '<p id="perfwhlog-actions" data-id="' . esc_attr( (string) $id ) . '"></p>';
+	}
+
+	/**
+	 * Label => escaped HTML.
+	 *
+	 * @param array<string,mixed> $row The stored row.
+	 * @return array<string,string>
+	 */
+	private static function fields( array $row ): array {
+		$none = esc_html__( 'None stored', 'performant-webhook-log' );
+		$time = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) strtotime( $row['created_gmt'] . ' UTC' ) );
+		$code = empty( $row['code'] ) ? esc_html__( 'No answer', 'performant-webhook-log' ) : esc_html( (string) (int) $row['code'] );
+
+		$fields = array(
+			__( 'Time', 'performant-webhook-log' )        => esc_html( (string) $time ),
+			__( 'Webhook', 'performant-webhook-log' )     => self::webhook( (int) $row['webhook_id'], (string) $row['webhook_name'] ),
+			__( 'Topic', 'performant-webhook-log' )       => esc_html( (string) $row['topic'] ),
+			__( 'Destination', 'performant-webhook-log' ) => esc_html( $row['host'] . $row['path'] ),
+			__( 'Response code', 'performant-webhook-log' ) => $code,
+			__( 'Duration', 'performant-webhook-log' )    => esc_html( sprintf( /* translators: %d: milliseconds. */ __( '%d ms', 'performant-webhook-log' ), (int) $row['duration_ms'] ) ),
+			__( 'Result', 'performant-webhook-log' )      => esc_html( DeliveryTable::result_label( $row ) ),
+		);
+		if ( ! empty( $row['error'] ) ) {
+			$fields[ __( 'Error', 'performant-webhook-log' ) ] = esc_html( (string) $row['error'] );
+		}
+		if ( ! empty( $row['resend_of'] ) ) {
+			$url = add_query_arg(
+				array(
+					'page'     => ListScreen::SLUG,
+					'delivery' => (int) $row['resend_of'],
+				),
+				admin_url( 'admin.php' )
+			);
+			/* translators: %d: id of the original entry. */
+			$fields[ __( 'Resend of', 'performant-webhook-log' ) ] = '<a href="' . esc_url( $url ) . '">' . esc_html( sprintf( __( 'Entry %d', 'performant-webhook-log' ), (int) $row['resend_of'] ) ) . '</a>';
+		}
+		$fields[ __( 'Headers', 'performant-webhook-log' ) ]       = self::headers( (string) $row['headers'], $none );
+		$fields[ __( 'Request body', 'performant-webhook-log' ) ]  = self::body( $row['request_body'], $row );
+		$fields[ __( 'Response body', 'performant-webhook-log' ) ] = self::body( $row['response_body'], $row );
+		return $fields;
+	}
+
+	/**
+	 * Stored name, WooCommerce status and an edit link.
+	 *
+	 * @param int    $id   Webhook id.
+	 * @param string $name Stored name.
+	 */
+	private static function webhook( int $id, string $name ): string {
+		$webhook = function_exists( 'wc_get_webhook' ) ? wc_get_webhook( $id ) : null;
+		$name    = '' === $name ? __( '(no name)', 'performant-webhook-log' ) : $name;
+		if ( ! $webhook || 0 === (int) $webhook->get_id() ) {
+			return esc_html( $name ) . ' (' . esc_html__( 'deleted', 'performant-webhook-log' ) . ')';
+		}
+		$labels = array(
+			'active'   => __( 'Active', 'performant-webhook-log' ),
+			'paused'   => __( 'Paused', 'performant-webhook-log' ),
+			'disabled' => __( 'Disabled', 'performant-webhook-log' ),
+		);
+		$status = (string) $webhook->get_status();
+		$edit   = admin_url( 'admin.php?page=wc-settings&tab=advanced&section=webhooks&edit-webhook=' . $id );
+		return esc_html( $name ) . ' (' . esc_html( $labels[ $status ] ?? $status ) . ') <a href="' . esc_url( $edit ) . '">' . esc_html__( 'Edit in WooCommerce', 'performant-webhook-log' ) . '</a>';
+	}
+
+	/**
+	 * The stored headers as a two-column table.
+	 *
+	 * @param string $json The stored JSON.
+	 * @param string $none Escaped text for "nothing".
+	 */
+	private static function headers( string $json, string $none ): string {
+		$data   = json_decode( $json, true );
+		$out    = '';
+		$titles = array(
+			'request'  => __( 'Request', 'performant-webhook-log' ),
+			'response' => __( 'Response', 'performant-webhook-log' ),
+		);
+		foreach ( $titles as $key => $title ) {
+			$list = is_array( $data ) && isset( $data[ $key ] ) && is_array( $data[ $key ] ) ? $data[ $key ] : array();
+			foreach ( $list as $name => $value ) {
+				$out .= '<tr><td>' . esc_html( $title . ': ' . $name ) . '</td><td>' . esc_html( is_scalar( $value ) ? (string) $value : (string) wp_json_encode( $value ) ) . '</td></tr>';
+			}
+		}
+		return '' === $out ? $none : '<table class="widefat striped"><tbody>' . $out . '</tbody></table>';
+	}
+
+	/**
+	 * A body as escaped text in a pre, or the reason there is none.
+	 *
+	 * @param string|null         $body The stored body.
+	 * @param array<string,mixed> $row  The row.
+	 */
+	private static function body( $body, array $row ): string {
+		if ( null !== $body && '' !== $body ) {
+			return '<pre>' . esc_html( (string) $body ) . '</pre>';
+		}
+		if ( ! Settings::bodies_on( (string) $row['topic'] ) ) {
+			$settings = admin_url( 'admin.php?page=' . ListScreen::SLUG . '&tab=settings' );
+			return esc_html__( 'Not stored: bodies are off for this topic.', 'performant-webhook-log' ) . ' <a href="' . esc_url( $settings ) . '">' . esc_html__( 'Settings', 'performant-webhook-log' ) . '</a>';
+		}
+		return esc_html__( 'Not stored: bodies were off when this was sent, or were cleared after 7 days.', 'performant-webhook-log' );
+	}
+
+	/**
+	 * The cause, fix and Learn more link for a failed or disabled row.
+	 *
+	 * @param array<string,mixed> $row The row.
+	 */
+	private static function cause( array $row ): void {
+		$cause = CauseMap::for_row( $row );
+		if ( null === $cause ) {
+			return;
+		}
+		echo '<div class="notice notice-warning inline"><p>' . esc_html( $cause['cause'] ) . '</p><p><strong>' . esc_html__( 'How to fix it:', 'performant-webhook-log' ) . '</strong> '
+			. esc_html( $cause['fix'] ) . ' <a href="' . esc_url( $cause['url'] ) . '">' . esc_html__( 'Learn more', 'performant-webhook-log' ) . '</a></p></div>';
+	}
+}
