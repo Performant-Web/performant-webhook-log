@@ -35,6 +35,8 @@ final class Plugin {
 		// A class-name callback: nothing of ours loads on requests that deliver nothing (SPEC §6.6).
 		add_action( 'woocommerce_webhook_delivery', array( Capture\DeliveryListener::class, 'on_delivery' ), 10, 5 );
 
+		add_action( 'woocommerce_webhook_disabled_due_delivery_failures', array( Capture\DisabledListener::class, 'on_disabled' ), 10, 1 );
+
 		add_action( 'rest_api_init', array( Rest\Routes::class, 'register' ) );
 
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
