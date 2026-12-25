@@ -1,0 +1,12 @@
+{
+	"_note": "The repo's About box, kept in code (factory#317): the description is the plugin's one-liner, identical in README.md, readme.txt and the website's plugin page (website#111). Applied to the repo settings by hand until the repo-meta workflow exists.",
+	"description": "See every webhook your WooCommerce store sends: where, the answer, how long, and a safe resend. Message bodies are kept only if you switch them on.",
+	"homepage": "https://performantweb.com/plugins/webhook-log",
+	"topics": [
+		"wordpress",
+		"wordpress-plugin",
+		"webhooks",
+		"woocommerce",
+		"logging"
+	]
+}
