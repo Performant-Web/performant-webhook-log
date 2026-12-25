@@ -21,6 +21,13 @@ final class DeliveryListener {
 	private const TEXT_MAX = 200;
 
 	/**
+	 * The id of the row being sent again, set by Resender around its one deliver() call; null otherwise.
+	 *
+	 * @var int|null
+	 */
+	public static $resend_of = null;
+
+	/**
 	 * The action callback.
 	 *
 	 * @param mixed $http_args  The request arguments.
@@ -64,6 +71,10 @@ final class DeliveryListener {
 			'duration_ms'  => (int) round( $duration * 1000 ),
 			'headers'      => Redactor::headers( $request, $failed ? array() : wp_remote_retrieve_headers( $response ) ),
 		) + self::outcome( $response );
+
+		if ( null !== self::$resend_of ) {
+			$row['resend_of'] = self::$resend_of;
+		}
 
 		if ( Settings::bodies_on( $topic ) ) {
 			$row['request_body']  = Redactor::body( (string) ( $http_args['body'] ?? '' ), 'request', $topic );
