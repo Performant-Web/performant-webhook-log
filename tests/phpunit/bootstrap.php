@@ -47,5 +47,9 @@ tests_add_filter(
 
 require $perfwhlog_tests_dir . '/includes/bootstrap.php';
 
+// The webhook lab and its test case (SPEC §12); the config constants exist by now.
+require_once dirname( __DIR__ ) . '/lab/webhook-lab.php';
+require_once __DIR__ . '/WebhookLabTestCase.php';
+
 // get_plugin_data() for the header tests.
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
