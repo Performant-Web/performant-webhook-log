@@ -37,6 +37,8 @@ final class Plugin {
 
 		add_action( 'woocommerce_webhook_disabled_due_delivery_failures', array( Capture\DisabledListener::class, 'on_disabled' ), 10, 1 );
 
+		add_action( 'admin_menu', array( Admin\ListScreen::class, 'register_menu' ), 60, 0 );
+
 		add_action( 'rest_api_init', array( Rest\Routes::class, 'register' ) );
 
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.

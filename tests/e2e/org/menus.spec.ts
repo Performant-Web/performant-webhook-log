@@ -8,7 +8,7 @@ const PLUGIN = 'performant-webhook-log/performant-webhook-log';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'admin.php?page=wc-admin → admin.php?page=perfwhlog', label: 'Webhook Log' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
