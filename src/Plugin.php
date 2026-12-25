@@ -39,6 +39,8 @@ final class Plugin {
 
 		add_action( 'admin_menu', array( Admin\ListScreen::class, 'register_menu' ), 60, 0 );
 
+		add_action( 'admin_enqueue_scripts', array( Admin\DetailView::class, 'enqueue' ), 10, 1 );
+
 		add_action( 'rest_api_init', array( Rest\Routes::class, 'register' ) );
 
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.

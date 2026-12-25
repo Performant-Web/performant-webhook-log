@@ -98,6 +98,13 @@ final class ListScreen {
 			return;
 		}
 
+		$delivery = absint( $_GET['delivery'] ?? 0 );
+		if ( $delivery > 0 ) {
+			DetailView::render( $delivery );
+			echo '</div>';
+			return;
+		}
+
 		$filters = self::filters();
 		$table   = new DeliveryListTable( $filters );
 		$failed  = DeliveryTable::failed_since( gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) );
