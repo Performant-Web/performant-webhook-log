@@ -30,6 +30,8 @@ final class Plugin {
 
 		Lifecycle\Installer::register();
 
+		add_action( Lifecycle\Installer::CLEANUP, array( Store\Retention::class, 'run' ), 10, 0 );
+
 		// A class-name callback: nothing of ours loads on requests that deliver nothing (SPEC §6.6).
 		add_action( 'woocommerce_webhook_delivery', array( Capture\DeliveryListener::class, 'on_delivery' ), 10, 5 );
 
