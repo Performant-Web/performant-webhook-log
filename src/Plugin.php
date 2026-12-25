@@ -30,6 +30,9 @@ final class Plugin {
 
 		Lifecycle\Installer::register();
 
+		// A class-name callback: nothing of ours loads on requests that deliver nothing (SPEC §6.6).
+		add_action( 'woocommerce_webhook_delivery', array( Capture\DeliveryListener::class, 'on_delivery' ), 10, 5 );
+
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
 

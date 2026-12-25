@@ -24,6 +24,8 @@ abstract class WebhookLabTestCase extends WP_UnitTestCase {
 		// The test suite's roles lack WooCommerce's capabilities, which a webhook's user needs to build payloads.
 		WC_Install::create_roles();
 		wp_roles()->for_site();
+		// The deliveries table (a temporary one, dropped with the test).
+		\Performant\WebhookLog\Lifecycle\Installer::install_site();
 		perfwhlog_lab_on();
 		perfwhlog_lab_reset();
 	}
