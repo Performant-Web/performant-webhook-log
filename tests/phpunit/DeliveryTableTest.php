@@ -93,7 +93,24 @@ class DeliveryTableTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 2, abs( time() - strtotime( $row['created_gmt'] . ' UTC' ) ) );
 		$this->assertCount( 1, $fired );
 		$this->assertSame( $id, $fired[0][0] );
+		$this->assertSame( 'ERP', $fired[0][1]['webhook_name'] );
+		$this->assertArrayNotHasKey( 'bogus', $fired[0][1] );
 		$this->assertNull( DeliveryTable::get( $id + 100 ) );
+	}
+
+	public function test_rows_with_the_same_time_list_newest_id_first(): void {
+		$same = '2026-01-01 12:00:00';
+		$ids  = array();
+		for ( $i = 0; $i < 3; $i++ ) {
+			$ids[] = DeliveryTable::insert(
+				array(
+					'created_gmt' => $same,
+					'result'      => DeliveryTable::RESULT_DELIVERED,
+				)
+			);
+		}
+		$listed = array_map( 'intval', wp_list_pluck( DeliveryTable::query( array() )['rows'], 'id' ) );
+		$this->assertSame( array_reverse( $ids ), $listed );
 	}
 
 	public function test_cap_is_kept_by_one_delete(): void {
@@ -181,6 +198,13 @@ class DeliveryTableTest extends WP_UnitTestCase {
 		$this->assertCount( 25, $list['rows'] );
 	}
 
+	public function test_delete_over_cap_changes_at_most_the_limit_lowest_id_first(): void {
+		$this->bulk( 15 );
+		$ids = $this->all_ids();
+		$this->assertSame( 2, DeliveryTable::delete_over_cap( 10, 2 ) );
+		$this->assertSame( array_slice( $ids, 2 ), $this->all_ids() );
+	}
+
 	public function test_delete_one(): void {
 		$id = DeliveryTable::insert( array( 'result' => 1 ) );
 		$this->assertTrue( DeliveryTable::delete( $id ) );
@@ -225,6 +249,7 @@ class DeliveryTableTest extends WP_UnitTestCase {
 		$this->assertSame( 'Delivered (200)', DeliveryTable::result_label( $this->args( 'result', 1, 'code', 200 ) ) );
 		$this->assertSame( 'Failed (500)', DeliveryTable::result_label( $this->args( 'result', 2, 'code', 500 ) ) );
 		$this->assertSame( 'Failed', DeliveryTable::result_label( $this->args( 'result', 2, 'code', null ) ) );
+		$this->assertSame( 'Delivered', DeliveryTable::result_label( $this->args( 'result', 1, 'code', null ) ) );
 		$this->assertSame( 'Disabled', DeliveryTable::result_label( $this->args( 'result', 3, 'code', null ) ) );
 	}
 
