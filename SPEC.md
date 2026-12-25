@@ -1,0 +1,304 @@
+# SPEC: Performant Webhook Log
+
+<!-- This file moves to a public repo. Facts about other plugins only: nothing about the companies behind them, and nothing about our plans. -->
+
+| Field | Value |
+| --- | --- |
+| Slug | `performant-webhook-log` (free on WordPress.org when checked 2026-12-25: the plugin URL redirects to search; recheck before submission) |
+| Status | approved 2026-12-25 |
+| Category | site-health-performance (WooCommerce first) |
+| Last updated | 2026-12-25 |
+| Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`); WooCommerce: the floor in that file |
+| Research | factory `research/performant-webhook-log.md` (figures of 2026-12-25) |
+| Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
+| Prefix | `perfwhlog_` (options, hooks, table); REST `performant-webhook-log/v1`; namespace `Performant\WebhookLog`; CLI `wp performant-webhook-log` |
+
+## 1. One-liner
+
+See every webhook your WooCommerce store sends: where, the answer, how long, and a safe resend. Message bodies are kept only if you switch them on.
+
+## 2. The problem and who has it
+
+A WooCommerce store sends orders, customers and products to outside systems (an ERP, a CRM, an automation service) by webhook. When the receiver stops answering, WooCommerce counts the failures and, after the limit, switches the webhook off (§3, P1). The owner sees a webhook list with a status, not what was sent, what came back, or when it stopped.
+
+| User | Job they hire it for | How they'll judge it |
+| --- | --- | --- |
+| Shop owner or manager | Know that orders reach the ERP or CRM, and be told when they stop | Opens one screen and sees today's deliveries, which failed, and why |
+| Developer or agency | Find out why a receiver says it got nothing | Sees the topic, host, response code and time of each delivery, and sends one again |
+
+## 3. Evidence: the pains we fix
+
+| # | Pain (their words) | Source links | Our answer |
+| --- | --- | --- | --- |
+| P1 | A webhook is switched off after repeated failures and nothing says so. WooCommerce's code counts consecutive failures, sets the webhook to disabled past the limit (default 5, filter `woocommerce_max_webhook_delivery_failures`) and fires `woocommerce_webhook_disabled_due_delivery_failures` | [`class-wc-webhook.php`](https://github.com/woocommerce/woocommerce/blob/trunk/plugins/woocommerce/includes/class-wc-webhook.php), read 2026-12-25 | A list of deliveries with the answer, and a notice on our screen when a webhook is disabled (F4) |
+| P2 | "Useless for most purposes unless you buy pro" ("$40 per site ... for basic webhook logic"): the basics held back for payment | [WP Webhooks reviews](https://wordpress.org/support/plugin/wp-webhooks/reviews/), read 2026-12-25 (research file) | Log, view and outgoing resend are all free (§7) |
+| P3 | "This will bloat your SQL Database" ("22 million rows"): an unbounded body log breaks sites | [WP REST API Log reviews](https://wordpress.org/support/plugin/wp-rest-api-log/reviews/), read 2026-12-25 (research file) | No bodies by default, a body size cap, short retention and a row cap (§9, F6) |
+| P4 | Core keeps delivery text only in its general log (source `webhooks-delivery`), with no list and no answer per delivery | `class-wc-webhook.php`, same read | One screen of deliveries, filterable by webhook and result (F2, F3) |
+
+Demand for a log is unmeasured; forum threads were not collected (§15, 1).
+
+## 4. Competitors and our angle
+
+Figures from the WordPress.org API, 2026-12-25. None of these is a log you open after "my ERP did not get the order".
+
+| Plugin | Active installs | Last updated | Rating | Does well | Falls short |
+| --- | --- | --- | --- | --- | --- |
+| [WP Webhooks](https://wordpress.org/plugins/wp-webhooks/) | 20,000+ | 2026-12-21 | 4.7 (55) | Sends and receives webhooks | A review says the useful part needs the paid version (plugin page not read) |
+| [Bit Integrations](https://wordpress.org/plugins/bit-integrations/) | 20,000+ | 2026-12-22 | 4.9 (160) | Form-to-service automation, webhooks included | Not a log |
+| [API Request Monitor](https://wordpress.org/plugins/kaiizen-api-request-monitor/) | 10+ | 2026-12-09 | 5.0 (1) | Logs REST calls, outgoing HTTP and webhooks | Tiny; nothing proven |
+| [WP REST API Log](https://wordpress.org/plugins/wp-rest-api-log/) | 5,000+ | 2026-09-25 | 3.6 (24) | Logs incoming REST calls and responses | Reviews report a huge table (P3) |
+
+**Our angle in one sentence:** a log made for one question, "did my webhook arrive?", that is free, keeps no personal data unless you ask, and never grows without bound.
+
+**Parity with the closest competitor's free version.** There is no closest like-for-like: the senders above are not logs, and API Request Monitor (the nearest log, read from its listing only, 2026-12-25) logs requests and webhooks. Rows below are what it and WP REST API Log list.
+
+| Their free version | Ours (v0.1 / later / not doing) | Where |
+| --- | --- | --- |
+| Log of outgoing HTTP and webhook requests | v0.1: outgoing WooCommerce webhook deliveries only | F1, F2 |
+| Log of incoming REST calls and responses | later: a short list of known callback paths plus owner-added paths (v0.2) | §7 |
+| Request and response bodies | v0.1, off by default, per topic | F5 |
+| View one entry | v0.1 | F3 |
+| Resend | v0.1, outgoing, one at a time | F7 |
+| Logging of any other plugin's outgoing requests | not doing: the Outbound Request Log tab of Circuit Breaker sees requests at host level | §7 |
+
+## 5. Search keywords
+
+| Field | Value |
+| --- | --- |
+| Head keyword phrase (in the name) | webhook log |
+| Tags (up to 5) | webhook log, woocommerce webhooks, webhook, log, debug |
+| Other phrases for the readme | WooCommerce webhook failed, webhook delivery log, webhook disabled, resend webhook |
+
+How these were chosen: from the research file's searches (webhook log, webhooks logs, outgoing webhook, woocommerce webhook) and WooCommerce's own words. Search volumes not measured (§15, 2).
+
+## 6. Must never
+
+On top of STANDARDS.md §1.
+
+1. **Never store a header** outside the allow-list: `Content-Type`, `X-WC-Webhook-Topic`, `X-WC-Webhook-Event`, `X-WC-Webhook-Resource`, `X-WC-Webhook-ID`, `X-WC-Webhook-Delivery-ID`. Never store a signature, token, cookie or `Authorization` header, in a request or a response.
+2. **Never store a body** unless the owner turned bodies on for that topic. Off for every topic by default.
+3. **Never store a secret in a body or a URL**: URL query strings are removed before storing; the webhook's secret is never read.
+4. **Never send data anywhere.** The only outside request the plugin can cause is a resend the owner pressed (F7), to the webhook's own delivery URL.
+5. **Never resend by itself**: no retry, no schedule, no bulk resend.
+6. **Never slow a page load**: +0 queries and 0 bytes of our code on the front end and on admin pages other than ours (§10).
+7. **Never change a delivery**: the log only reads; a failure in logging is swallowed and never changes WooCommerce's delivery or its failure count.
+8. **Never keep rows past the retention or the row cap**, and never offer "keep forever" (STANDARDS N8).
+
+## 7. Scope
+
+| Capability | In v0.1 |
+| --- | --- |
+| Log of outgoing WooCommerce webhook deliveries (`woocommerce_webhook_delivery`): time, webhook, topic, destination host, response code, duration, result | yes |
+| List screen: search, filters (webhook, result, date), paging, delete | yes |
+| Detail view with cause and fix for a failure | yes |
+| Notice on our screen when WooCommerce disables a webhook | yes |
+| Bodies, off by default, per topic; truncated and masked | yes |
+| Resend one outgoing delivery, with a confirm that warns of duplicates | yes |
+| Retention (30 days default) and row cap (10,000) | yes |
+| Privacy exporter, eraser and policy text (CORE C13) | yes |
+| Incoming webhooks | no: v0.2. Smallest version first (§15, 3) |
+| Delivery by other plugins (`http_api_debug` heuristics) | no |
+| Email or chat alerts | no |
+
+**Not doing (v1), and why:** any claim to see all incoming calls (no standard hook exists, so a log would mislead); other plugins' webhooks (heuristic, not nameable); editing a webhook (WooCommerce's screen does that); bulk resend (a duplicate-order risk at scale); AI features (STANDARDS N5).
+
+**v0.2, to be specced separately:** incoming calls to a short list of known callback paths (WooCommerce's REST routes and `wc-api` callbacks) plus paths the owner adds, wrapped so a log failure never changes the response, always labelled "known paths only".
+
+## 8. User flows and acceptance criteria
+
+1. **F1. Capture a delivery:** WooCommerce delivers a webhook → one row is written.
+   - [ ] Given an active webhook for `order.created`, when WooCommerce delivers it and the receiver answers 200, then one row exists with topic `order.created`, the destination host, code 200, a duration in ms and result "Delivered (200)".
+   - [ ] Given the receiver answers 500, then the row's result is "Failed (500)" and it carries a cause and fix (F3).
+   - [ ] Given a timeout or DNS error, then the row has no code, the result is "Failed" and the cause is WooCommerce's error text, truncated to 200 characters.
+   - [ ] Given the delivery URL is `https://erp.example.com/hook?key=abc`, then only the host `erp.example.com` and the path are stored; `key=abc` is not.
+   - [ ] Given logging throws, then the delivery and its failure count are unchanged and no PHP error shows.
+   - [ ] Given a webhook delivered by WooCommerce's ping on creation, then it is logged with topic "ping".
+
+2. **F2. Read the list:** Opens WooCommerce → Webhook Log.
+   - [ ] Given 30 rows, 3 failed, when the owner opens the screen, then 25 rows show newest first, a count "3 failed in the last 24 hours" shows above them, and a page control shows.
+   - [ ] Given a filter "Failed" and webhook "ERP orders", then only those rows show and the filter is in the URL.
+   - [ ] Given no rows, then the screen says what is logged, that nothing has been sent yet, and links to WooCommerce's webhook list.
+   - [ ] Given a user without `manage_woocommerce`, then the screen and its REST routes answer 403.
+   - [ ] Given WooCommerce is not active, then the screen says so and nothing else runs.
+
+3. **F3. Open one delivery:** Click a row.
+   - [ ] Given a failed row with code 410, then the view shows time, webhook name and status, topic, host, code, duration, and a cause and fix in plain words, with a "Learn more" link (design-guidance 14).
+   - [ ] Given a row from a webhook since deleted, then the view shows the stored name and "deleted", and resend is not offered.
+   - [ ] Given bodies were off when the row was written, then the view says "Not stored: bodies are off for this topic" with the switch link.
+
+4. **F4. Notice when a webhook is disabled.**
+   - [ ] Given a webhook fails past the limit and WooCommerce fires `woocommerce_webhook_disabled_due_delivery_failures`, then a row of type "Disabled" is written and our screen shows, until dismissed or the webhook is active again, "WooCommerce switched off <name> after <n> failed deliveries. Last answer: <code>."
+   - [ ] Given the owner re-enables it, then the notice disappears on the next view.
+   - [ ] Given any other admin screen, then no notice, count or badge appears there (design-guidance 6).
+
+5. **F5. Turn bodies on for a topic.**
+   - [ ] Given the Settings tab, then every topic lists "Store bodies" unticked, with a line saying bodies can hold names, addresses and emails.
+   - [ ] Given `order.created` ticked and a delivery with a 20 KB body, then the request body is stored cut to the cap (§9) with "(cut)" and the row says so.
+   - [ ] Given a stored body with `a@b.com`, a 40-character token-like string and `"card": "4111111111111111"`, then they are stored as `[email]`, `[token]` and `[number]`.
+   - [ ] Given a response body, then it is stored under the same rules, up to the same cap.
+   - [ ] Given the box is unticked again, then new rows keep no body; existing bodies stay until their 7 days pass, or the owner presses "Delete stored bodies now".
+
+6. **F6. Retention and cap.**
+   - [ ] Given retention 30 days, when the nightly clean-up runs, then rows older than 30 days are deleted and bodies older than 7 days are cleared from rows that stay.
+   - [ ] Given 10,001 rows, then the oldest is deleted by the next write or clean-up and the total never stays above 10,000.
+   - [ ] Given the owner picks 7, 30 or 90 days, then it applies at the next clean-up.
+   - [ ] Given 500 rows to delete, then the clean-up runs in batches of 500 inside its time limit (§10).
+
+7. **F7. Resend one delivery.**
+   - [ ] Given a row of a webhook that still exists and is active, when the owner presses "Send again", then a confirm says: "This sends this webhook again to <host>. If the receiver already got it, it may create a duplicate, such as a second order." and nothing is sent until confirmed.
+   - [ ] Given confirmed, then WooCommerce's own delivery runs for that webhook and the same resource, the new row is marked "Resend" with the original's id, and the screen shows its result.
+   - [ ] Given the resend, then the payload is built by WooCommerce from the resource's current state, and the view says so ("sent with today's data, not the stored copy").
+   - [ ] Given a webhook that is paused or disabled, then "Send again" is not offered and the view says why.
+   - [ ] Given a second press within 10 seconds for the same row, then it is refused with "Already sent just now".
+   - [ ] Given a row older than the resource (the order was deleted), then the resend reports "That order no longer exists" and sends nothing.
+   - [ ] Given a request without a valid nonce or without `manage_woocommerce`, then it is refused with 403 and nothing is sent.
+   - [ ] Given a resend, then it is not resent by any schedule and failure of a resend counts toward WooCommerce's limit exactly as WooCommerce counts it (the view says so).
+
+8. **F8. Privacy export and erase.**
+   - [ ] Given a person's email address, then the exporter lists rows whose stored body (if any) holds it, and the eraser clears the stored bodies of those rows; rows without bodies hold no personal data and stay.
+   - [ ] Given no match, then both report nothing found.
+   - [ ] Then the suggested policy text names what is logged, the retention and that bodies are off by default.
+
+9. **F9. Uninstall.**
+   - [ ] Given "Keep the log and settings when the plugin is deleted" unticked, when the plugin is deleted, then the table, options and scheduled events are removed; ticked, they stay. Deactivating removes nothing.
+
+## 9. Design
+
+**Components** (thin plugin, fat core: C6 event log, C13 privacy helpers and C5 job runner come from the core and are not listed):
+
+| # | Component | Job | Depends on |
+| --- | --- | --- | --- |
+| 1 | `Capture\DeliveryListener` | Hooks `woocommerce_webhook_delivery`, builds a row, never throws | Redactor, Store |
+| 2 | `Capture\DisabledListener` | Hooks `woocommerce_webhook_disabled_due_delivery_failures`, writes a "Disabled" row | Store |
+| 3 | `Capture\UrlCleaner` | Reduces a URL to scheme, host and path | none |
+| 4 | `Capture\Redactor` | Truncates and masks a body; drops non-allow-listed headers | none |
+| 5 | `Store\DeliveryTable` | The table: insert, query, delete | C6 conventions |
+| 6 | `Store\Retention` | Nightly clean-up by age and row cap; clears old bodies | DeliveryTable, C5 |
+| 7 | `Diagnosis\CauseMap` | Maps a code or error text to a cause and a fix | none |
+| 8 | `Resend\Resender` | Re-runs WooCommerce's delivery for one webhook and resource, marks the row | DeliveryTable, WooCommerce |
+| 9 | `Resend\Guard` | Checks status, rate limit (10 seconds) and existence of the resource | Resender |
+| 10 | `Privacy\Registration` | Registers exporter, eraser and policy text | C13, DeliveryTable |
+| 11 | `Admin\ListScreen` | The list, filters, detail view and the "disabled" notice | DeliveryTable, CauseMap |
+| 12 | `Admin\SettingsTab` | Per-topic body switch, retention, keep-data | Settings |
+| 13 | `Settings\Settings` | Reads and writes the options | none |
+| 14 | `Rest\Routes` | List, view, delete and resend routes | DeliveryTable, Resender |
+| 15 | `Cli\Command` | `wp performant-webhook-log list`, `purge` | DeliveryTable, Retention |
+| 16 | `Lifecycle\Installer` | Creates and upgrades the table; uninstall | DeliveryTable |
+
+**Data.** Table `{prefix}perfwhlog_deliveries`:
+
+| Column | Notes |
+| --- | --- |
+| `id` | bigint, primary key |
+| `created_gmt` | datetime; indexed |
+| `webhook_id` | bigint; indexed with `created_gmt` |
+| `webhook_name` | varchar(200), copy kept for deleted webhooks |
+| `topic` | varchar(100); indexed |
+| `resource_id` | bigint, for a resend |
+| `host` | varchar(255); `path` varchar(255) |
+| `code` | smallint, null for no answer |
+| `duration_ms` | int |
+| `result` | enum-like tinyint: delivered, failed, disabled |
+| `error` | varchar(200), truncated |
+| `resend_of` | bigint, null unless a resend |
+| `headers` | text, allow-listed only |
+| `request_body`, `response_body` | mediumtext, null unless bodies are on; each cut to 8 KB |
+
+The 8 KB cap is a starting point from the research; it is measured against real WooCommerce payloads before release (§15, 4). The 10,000-row cap and 30-day retention mirror the Email Log's (its SPEC §9). A row without bodies is a few hundred bytes (to be measured).
+
+| Setting / stored data | Where stored | Default | Removed on uninstall? |
+| --- | --- | --- | --- |
+| Deliveries | the table above | none | yes, unless "keep" ticked |
+| `perfwhlog_bodies` (topics with bodies on) | option | empty list | yes, unless "keep" |
+| `perfwhlog_retention_days` | option | 30 (7, 30 or 90) | yes, unless "keep" |
+| `perfwhlog_keep_data` | option | off | yes |
+| `perfwhlog_dismissed_disabled` | option | empty | yes |
+| `perfwhlog_db_version` | option | current | yes |
+| Nightly clean-up | one scheduled event | on activation | yes |
+
+Masking rules (Redactor), in order: email-like strings → `[email]`; any run of 13 to 19 digits (with spaces or dashes) → `[number]`; any string of 32 or more letters, digits, `-`, `_` or `.` with no spaces → `[token]`; values of keys named `password`, `secret`, `token`, `key`, `authorization`, `card` or `cvv`, at any depth of a JSON body, → `[hidden]`. Masking is best-effort and the settings screen says so; it does not make a body free of personal data (names and addresses remain).
+
+**Hooks and REST.** Listens to `woocommerce_webhook_delivery` and `woocommerce_webhook_disabled_due_delivery_failures`. Filter `perfwhlog_redact` (a developer may add masking) and action `perfwhlog_row_written`. Routes under `performant-webhook-log/v1`, all `manage_woocommerce` and a REST nonce: `GET /deliveries`, `GET /deliveries/<id>`, `DELETE /deliveries/<id>`, `POST /deliveries/<id>/resend`, `DELETE /bodies`.
+
+**Admin UI.** One submenu, WooCommerce → Webhook Log, with two tabs: Log and Settings. Native tables, WordPress components, no branding. Empty, loading and error states as in F2; a REST failure shows the error text and a retry.
+
+**Component → flows map** (approved with the spec):
+
+| Component (path) | Flows (§8) | Roles |
+| --- | --- | --- |
+| `src/Capture/*` | F1, F4, F5 | shop_manager, administrator |
+| `src/Store/*`, `src/Lifecycle/*` | F1, F6, F9 | administrator |
+| `src/Diagnosis/*` | F3 | shop_manager |
+| `src/Resend/*` | F7 | shop_manager, administrator |
+| `src/Privacy/*` | F8 | administrator |
+| `src/Admin/*`, `src/Settings/*`, `src/Rest/*` | F2, F3, F4, F5, F7 | shop_manager, administrator, customer (refused) |
+| `src/Cli/*` | F6 | administrator |
+
+## 10. Performance budget
+
+| Context | Budget | How measured |
+| --- | --- | --- |
+| Front-end page and other admin pages (active vs inactive) | +0 queries, 0 bytes of our code (PR gate); time recorded, judged nightly | QUALITY.md §5 |
+| A webhook delivery (already a background job in Action Scheduler) | at most 1 insert query and 2 ms of our code; with bodies on, at most 1 insert and 5 ms for an 8 KB body (figures are starting points to confirm) | a test on `woocommerce_webhook_delivery` |
+| Our log screen | at most 6 queries and 300 ms on 10,000 rows | PHPUnit and the nightly fixture |
+| Clean-up | 500 rows per batch, 20 seconds per batch | a test with 10,000 rows |
+
+## 11. Compatibility
+
+- Versions: `research/PRODUCTION_PROFILE.md` floors and matrix; `Requires Plugins: woocommerce`.
+- Runs alongside: WooCommerce's own webhook log (source `webhooks-delivery`; no change to it), Action Scheduler, caching and security plugins; Email Log; Circuit Breaker (whose Outbound Request Log sees the same call at host level and stores no body; the two are independent).
+- Multisite: each site has its own table and settings; no network screen.
+- Block editor, classic editor, shortcodes, widgets: not used.
+- WooCommerce: HPOS and block checkout do not matter to this plugin (it reads webhook deliveries, not orders); declare HPOS compatible.
+- A nightly job runs the suite against the newest WooCommerce release, because the plugin depends on its webhook hooks and class (§15, 5).
+
+## 12. Tests that prove it
+
+| Pain # / flow # | Test (type, file) | Passes when |
+| --- | --- | --- |
+| P1, F4 | PHPUnit + Playwright `disabled-notice` | five failing deliveries disable the webhook; the notice shows only on our screen |
+| P2 | Playwright `free-features` | log, view and resend work with no licence code present |
+| P3, F6 | PHPUnit `retention` | table never exceeds cap; bodies cleared at 7 days |
+| P4, F2 | Playwright `list` | list, filters, empty and no-permission states |
+| F1 | PHPUnit `delivery-capture` | 200, 500, timeout, query string removed, logging failure swallowed |
+| Must never 1 | PHPUnit `headers-allow-list` | a delivery with `Authorization` and a signature stores neither |
+| Must never 2, F5 | PHPUnit `bodies-off` | no body stored by default; stored per topic, cut and masked |
+| Must never 3 | PHPUnit `url-cleaner` | query string and credentials in URL dropped |
+| Must never 4 | PHPUnit `no-outside-calls` | no HTTP request is made unless the resend route is called |
+| Must never 5, F7 | PHPUnit + Playwright `resend` | confirm warns of duplicates; no automatic resend; paused webhook refused; rate limit; nonce and capability |
+| Must never 6 | PHPUnit `zero-queries` | +0 queries on a front-end page and another admin page |
+| Must never 7 | PHPUnit `swallow-errors` | a thrown error in logging leaves the delivery and failure count unchanged |
+| Must never 8 | PHPUnit `retention` | no "keep forever" option exists |
+| F3 | PHPUnit `cause-map` | each code class has a cause and fix |
+| F8 | PHPUnit `privacy` | exporter, eraser, policy text |
+| F9 | PHPUnit `uninstall` | removed or kept per box |
+| Nightly | CI `woocommerce-latest` | capture and resend pass against the newest WooCommerce |
+
+Edge cases: a webhook with no delivery URL; a delivery URL that is an IP or has a port; a very large body; a body that is not JSON; a response that is not text; a webhook deleted after logging; a site with one very busy webhook; multisite; WooCommerce deactivated while rows exist (the screen says so; nothing is deleted).
+
+## 13. Privacy, security and outside connections
+
+- **External requests:** none by default. The one request the plugin can cause is a resend of a delivery, started by the owner pressing "Send again" and confirming (F7), to the webhook's own delivery URL, through WooCommerce's own delivery. Never telemetry. Readme "External services": "This plugin makes no outside requests of its own. When you press Send again, WooCommerce sends that webhook to the address you set for it."
+- **Personal data stored:** none by default: topic, host, path, code and time. With bodies on, a body can hold names, addresses and email addresses, masked as §9 describes and cut to the cap. Kept 7 days (bodies) and 30 days (rows) by default, never past the 10,000-row cap. Registered with WordPress's exporter and eraser (F8) and the policy text.
+- **Capability and nonce:** every screen and route needs `manage_woocommerce`; every write needs a nonce. Output escaped; stored bodies are shown as plain text in a `<pre>`, never as HTML. The resend route accepts only a row id, never a URL or a payload.
+- **Secrets:** headers are allow-listed (Must never 1); the webhook's secret is never read.
+
+## 14. Install, upgrade, deactivate, uninstall
+
+Install creates the table and schedules the clean-up; nothing else. Upgrade runs `dbDelta` by `perfwhlog_db_version`; no released version exists yet. Deactivate removes the schedule and keeps all data; the log is not trimmed while deactivated and the first clean-up runs on reactivation. Uninstall removes the table, options and events unless "keep" is ticked.
+
+## 15. Open questions
+
+1. Forum thread counts and wording for P1 were not collected. The maintainers resolve it; no component waits.
+2. Search volumes for §5: the maintainers measure with Search Console once a guide is live.
+3. Whether incoming webhooks belong in v0.1: this spec says no (smallest version first); the maintainers decide.
+4. Body cap (8 KB) and the per-write time and size figures in §9 and §10: the developer measures on real WooCommerce payloads before release.
+5. Whether WooCommerce's `WC_Webhook::deliver()` can be re-run for one stored resource id and what the current hook arguments are (the research expects `$http_args, $response, $duration, $arg, $webhook_id`). The developer tests this first, in the first milestone, against the floor and the newest WooCommerce; if resend through core's delivery does not work, resend moves to a later version and F7 is cut.
+6. Whether core emails the owner when it disables a webhook (not verified): the developer checks; it does not change this spec.
+
+## 16. Sources
+
+- WooCommerce `class-wc-webhook.php`, auto-disable after failures and the `woocommerce_webhook_delivery` and `woocommerce_webhook_disabled_due_delivery_failures` hooks: https://github.com/woocommerce/woocommerce/blob/trunk/plugins/woocommerce/includes/class-wc-webhook.php (read 2026-12-25, per the research file).
+- Plugin figures: `api.wordpress.org` plugin information, 2026-12-25 (research file).
+- Review wording: the plugins' review pages, 2026-12-25 (research file).
+- Email Log SPEC (retention, cap, privacy pattern): factory `specs/performant-email-log.md`.
