@@ -10,6 +10,7 @@ namespace Performant\WebhookLog\Rest;
 use Performant\WebhookLog\Diagnosis\CauseMap;
 use Performant\WebhookLog\Lifecycle\Installer;
 use Performant\WebhookLog\Resend\Guard;
+use Performant\WebhookLog\Resend\Resender;
 use Performant\WebhookLog\Settings\Settings;
 use Performant\WebhookLog\Store\DeliveryTable;
 use WP_Error;
@@ -68,6 +69,60 @@ final class Routes {
 				'methods'             => WP_REST_Server::DELETABLE,
 				'callback'            => array( self::class, 'delete_bodies' ),
 				'permission_callback' => $can,
+			)
+		);
+		// The only route that sends anything: it takes a row id and nothing else (SPEC §13).
+		register_rest_route(
+			self::NAMESPACE,
+			'/deliveries/(?P<id>\d+)/resend',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'resend_delivery' ),
+				'permission_callback' => array( self::class, 'can_resend' ),
+			)
+		);
+	}
+
+	/**
+	 * Permission callback for the resend route: the capability, then a REST nonce checked here too, so a
+	 * request that is not cookie-authenticated (such as an application password) cannot send either.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return true|WP_Error
+	 */
+	public static function can_resend( WP_REST_Request $request ) {
+		$allowed = self::can_manage();
+		if ( true !== $allowed ) {
+			return $allowed;
+		}
+		if ( false === wp_verify_nonce( (string) $request->get_header( 'X-WP-Nonce' ), 'wp_rest' ) ) {
+			return new WP_Error(
+				'perfwhlog_bad_nonce',
+				__( 'The page has expired. Reload it and try again.', 'performant-webhook-log' ),
+				array( 'status' => 403 )
+			);
+		}
+		return true;
+	}
+
+	/**
+	 * POST /deliveries/<id>/resend: send that delivery again, once (SPEC F7).
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function resend_delivery( WP_REST_Request $request ) {
+		$no_table = self::table_error();
+		if ( $no_table ) {
+			return $no_table;
+		}
+		$sent = Resender::resend( (int) $request['id'] );
+		if ( is_wp_error( $sent ) ) {
+			return $sent;
+		}
+		return new WP_REST_Response(
+			$sent + array(
+				'note' => __( "Sent with today's data, not the stored copy.", 'performant-webhook-log' ),
 			)
 		);
 	}
