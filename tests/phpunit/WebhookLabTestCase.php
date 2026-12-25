@@ -30,9 +30,15 @@ abstract class WebhookLabTestCase extends WP_UnitTestCase {
 		perfwhlog_lab_reset();
 	}
 
-	/** Remove the lab's filters. */
+	/**
+	 * Remove the lab's filters, then the webhooks the test saved. The set-up's DDL commits the test's transaction, so
+	 * a saved webhook outlives the rollback; the delete runs after the rollback, or the rollback would undo it.
+	 */
 	public function tear_down(): void {
 		perfwhlog_lab_off();
 		parent::tear_down();
+		global $wpdb;
+		$wpdb->query( "DELETE FROM {$wpdb->prefix}wc_webhooks" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a test-only cleanup of the table name.
+		wp_cache_flush();
 	}
 }
