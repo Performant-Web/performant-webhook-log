@@ -293,7 +293,7 @@ Install creates the table and schedules the clean-up; nothing else. Upgrade runs
 2. Search volumes for §5: the maintainers measure with Search Console once a guide is live.
 3. Whether incoming webhooks belong in v0.1: this spec says no (smallest version first); the maintainers decide.
 4. Body cap (8 KB) and the per-write time and size figures in §9 and §10: the developer measures on real WooCommerce payloads before release.
-5. Whether WooCommerce's `WC_Webhook::deliver()` can be re-run for one stored resource id and what the current hook arguments are (the research expects `$http_args, $response, $duration, $arg, $webhook_id`). The developer tests this first, in the first milestone, against the floor and the newest WooCommerce; if resend through core's delivery does not work, resend moves to a later version and F7 is cut.
+5. Whether WooCommerce's `WC_Webhook::deliver()` can be re-run for one stored resource id and what the current hook arguments are (the research expects `$http_args, $response, $duration, $arg, $webhook_id`). The developer tests this first, in the first milestone, against the floor and the newest WooCommerce; if resend through core's delivery does not work, resend moves to a later version and F7 is cut. **Settled 2026-12-25:** `ResendTest` re-runs `deliver()` for a stored resource id on the dev stack (WooCommerce 11.4.1) and the payload carries the resource's current data; the hook arguments are `$http_args, $response, $duration, $arg, $webhook_id`.
 6. Whether core emails the owner when it disables a webhook (not verified): the developer checks; it does not change this spec.
 
 ## 16. Sources
