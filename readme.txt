@@ -17,8 +17,15 @@ Performant Webhook Log is in development and not yet released.
 
 For each webhook WooCommerce sends: the time, the webhook, its topic, the destination host and path (never the query string), the response code, how long it took, and the result. Message bodies are stored only for the topics you switch on.
 
+== Frequently Asked Questions ==
+
+= How long is the log kept? =
+
+30 days by default (you can pick 7, 30 or 90), and never more than the newest 10,000 deliveries. Stored message bodies are cleared after 7 days.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
 * Log each webhook delivery: host, path, code, duration and result; bodies only for topics switched on.
+* Nightly clean-up by age, row cap and 7-day bodies.
