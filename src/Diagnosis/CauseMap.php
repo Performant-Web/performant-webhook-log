@@ -54,7 +54,7 @@ final class CauseMap {
 		}
 
 		$key   = self::key_for( $result, $row );
-		$texts = self::texts();
+		$texts = self::texts() + self::incoming_texts();
 
 		return array(
 			'key'   => $key,
@@ -79,11 +79,36 @@ final class CauseMap {
 		}
 
 		$code = (int) ( $row['code'] ?? 0 );
+		if ( DeliveryTable::DIRECTION_INCOMING === (int) ( $row['direction'] ?? DeliveryTable::DIRECTION_OUTGOING ) ) {
+			return self::key_for_incoming( $code );
+		}
 		if ( 0 === $code ) {
 			return self::key_for_error( strtolower( (string) ( $row['error'] ?? '' ) ) );
 		}
 
 		return self::key_for_code( $code );
+	}
+
+	/**
+	 * The class of a failed incoming row: this site sent the code, so the cause and fix are about this site.
+	 *
+	 * @param int $code The response code this site sent; 0 for none.
+	 */
+	private static function key_for_incoming( int $code ): string {
+		if ( in_array( $code, array( 401, 403 ), true ) ) {
+			return 'in_auth';
+		}
+		if ( 404 === $code || 410 === $code ) {
+			return 'in_not_found';
+		}
+		if ( $code >= 400 && $code <= 499 ) {
+			return 'in_client';
+		}
+		if ( $code >= 500 && $code <= 599 ) {
+			return 'in_server';
+		}
+
+		return 'in_no_code';
 	}
 
 	/**
@@ -197,6 +222,36 @@ final class CauseMap {
 			'unknown'      => array(
 				__( 'The receiver gave an answer WooCommerce does not count as delivered.', 'performant-webhook-log' ),
 				__( "Check the receiver's own log for this code.", 'performant-webhook-log' ),
+			),
+		);
+	}
+
+	/**
+	 * Plain-words cause and fix for incoming rows (SPEC F3). This site is the receiver here.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	private static function incoming_texts(): array {
+		return array(
+			'in_auth'      => array(
+				__( "This site refused the caller's credentials or signature.", 'performant-webhook-log' ),
+				__( 'Check the key, secret or signature the sending service uses for this site.', 'performant-webhook-log' ),
+			),
+			'in_not_found' => array(
+				__( 'The sending service called an address this site does not serve.', 'performant-webhook-log' ),
+				__( 'Check the URL the sending service calls; it must be the listener address on this site.', 'performant-webhook-log' ),
+			),
+			'in_client'    => array(
+				__( 'This site refused the request as sent.', 'performant-webhook-log' ),
+				__( "Check what the sending service sends against the format it expects; this site's log shows the code.", 'performant-webhook-log' ),
+			),
+			'in_server'    => array(
+				__( 'This site failed while handling the call.', 'performant-webhook-log' ),
+				__( 'Look in WooCommerce → Status → Logs and the PHP error log at this time.', 'performant-webhook-log' ),
+			),
+			'in_no_code'   => array(
+				__( 'This site did not answer the call.', 'performant-webhook-log' ),
+				__( 'Check that this site is reachable and that the listener is active; the PHP error log may say why.', 'performant-webhook-log' ),
 			),
 		);
 	}

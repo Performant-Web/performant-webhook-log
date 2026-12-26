@@ -357,6 +357,11 @@ final class DeliveryTable {
 		$code   = $row['code'] ?? null;
 		$has    = null !== $code && '' !== $code && 0 !== (int) $code;
 
+		// This site is the receiver for an incoming row, so "Delivered" would be the wrong word (SPEC F10).
+		if ( self::RESULT_DELIVERED === $result && self::is_incoming( $row ) ) {
+			/* translators: %d: HTTP response code this site sent. */
+			return $has ? sprintf( __( 'Answered (%d)', 'performant-webhook-log' ), (int) $code ) : __( 'Answered', 'performant-webhook-log' );
+		}
 		if ( self::RESULT_DELIVERED === $result && $has ) {
 			/* translators: %d: HTTP response code. */
 			return sprintf( __( 'Delivered (%d)', 'performant-webhook-log' ), (int) $code );
@@ -372,6 +377,25 @@ final class DeliveryTable {
 			return __( 'Failed', 'performant-webhook-log' );
 		}
 		return __( 'Disabled', 'performant-webhook-log' );
+	}
+
+	/**
+	 * The result an incoming call is stored with (SPEC F10): this site's answer below 400 counts as answered;
+	 * 400 and up, or no answer at all, counts as failed.
+	 *
+	 * @param int|null $code The response code this site sent, or null when it sent none.
+	 */
+	public static function incoming_result( ?int $code ): int {
+		return null !== $code && $code > 0 && $code < 400 ? self::RESULT_DELIVERED : self::RESULT_FAILED;
+	}
+
+	/**
+	 * Whether a row is an incoming one; rows without the column are outgoing (the v0.1 log).
+	 *
+	 * @param array<string,mixed> $row A row.
+	 */
+	private static function is_incoming( array $row ): bool {
+		return self::DIRECTION_INCOMING === (int) ( $row['direction'] ?? self::DIRECTION_OUTGOING );
 	}
 
 	/**

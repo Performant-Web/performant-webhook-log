@@ -89,6 +89,61 @@ class CauseMapTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Incoming rows (SPEC F3, F10): this site is the receiver, so the causes name this site.
+	 *
+	 * @return array<string, array{string, array<string, mixed>}>
+	 */
+	public function incoming_failures(): array {
+		return array(
+			'in_auth 401'      => array( 'in_auth', self::incoming( 401 ) ),
+			'in_auth 403'      => array( 'in_auth', self::incoming( 403 ) ),
+			'in_not_found 404' => array( 'in_not_found', self::incoming( 404 ) ),
+			'in_not_found 410' => array( 'in_not_found', self::incoming( 410 ) ),
+			'in_client 422'    => array( 'in_client', self::incoming( 422 ) ),
+			'in_client 400'    => array( 'in_client', self::incoming( 400 ) ),
+			'in_server 500'    => array( 'in_server', self::incoming( 500 ) ),
+			'in_server 503'    => array( 'in_server', self::incoming( 503 ) ),
+			'in_no_code'       => array( 'in_no_code', self::incoming( null ) ),
+		);
+	}
+
+	/**
+	 * A failed incoming row.
+	 *
+	 * @param int|null $code The response code this site sent, or null.
+	 * @return array<string, mixed>
+	 */
+	private static function incoming( ?int $code ): array {
+		return self::row( $code ) + array( 'direction' => DeliveryTable::DIRECTION_INCOMING );
+	}
+
+	/**
+	 * Incoming keys have their own guide pages and plain-words texts.
+	 *
+	 * @dataProvider incoming_failures
+	 *
+	 * @param string               $key The class the row belongs to.
+	 * @param array<string, mixed> $row A stored incoming row.
+	 */
+	public function test_each_incoming_failure_has_a_cause_fix_and_link( string $key, array $row ): void {
+		$entry = CauseMap::for_row( $row );
+
+		$this->assertIsArray( $entry );
+		$this->assertSame( $key, $entry['key'] );
+		$this->assertNotSame( '', $entry['cause'] );
+		$this->assertNotSame( '', $entry['fix'] );
+		$this->assertSame( 'https://performantweb.com/guides/webhook-log/' . $key . '/', $entry['url'] );
+	}
+
+	/**
+	 * An answered incoming row has nothing to explain; an outgoing 500 keeps its v0.1 key.
+	 */
+	public function test_answered_incoming_returns_null_and_outgoing_keeps_its_key(): void {
+		$this->assertNull( CauseMap::for_row( self::row( 302, '', DeliveryTable::RESULT_DELIVERED ) + array( 'direction' => DeliveryTable::DIRECTION_INCOMING ) ) );
+		$this->assertSame( 'server', CauseMap::for_row( self::row( 500 ) + array( 'direction' => DeliveryTable::DIRECTION_OUTGOING ) )['key'] );
+	}
+
+	/**
 	 * A delivered row has nothing to explain.
 	 */
 	public function test_a_delivered_row_returns_null(): void {
