@@ -223,6 +223,7 @@ final class Diagnostics {
 		return self::pairs(
 			array(
 				'Total rows'                  => (string) DeliveryTable::count(),
+				'Incoming rows'               => (string) DeliveryTable::count_incoming(),
 				'Failed in the last 24 hours' => (string) DeliveryTable::failed_since( gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ),
 				'Rows with bodies stored'     => (string) DeliveryTable::count_with_bodies(),
 			)

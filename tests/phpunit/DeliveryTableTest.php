@@ -89,7 +89,7 @@ class DeliveryTableTest extends WP_UnitTestCase {
 		$this->assertSame( 'ERP', $row['webhook_name'] );
 		$this->assertSame( '200', (string) $row['code'] );
 		$this->assertNull( $row['resend_of'] );
-		$this->assertCount( 16, $row );
+		$this->assertCount( 18, $row );
 		$this->assertLessThanOrEqual( 2, abs( time() - strtotime( $row['created_gmt'] . ' UTC' ) ) );
 		$this->assertCount( 1, $fired );
 		$this->assertSame( $id, $fired[0][0] );
@@ -263,5 +263,47 @@ class DeliveryTableTest extends WP_UnitTestCase {
 		$this->assertNull( DeliveryTable::get( 1 ) );
 		$this->assertSame( 0, DeliveryTable::failed_since( '2020-01-01 00:00:00' ) );
 		$this->assertSame( 0, DeliveryTable::delete_over_cap( 10, 10 ) );
+	}
+
+	public function test_readers_see_outgoing_rows_only(): void {
+		$failed = DeliveryTable::RESULT_FAILED;
+		$in     = array(
+			'direction' => DeliveryTable::DIRECTION_INCOMING,
+			'method'    => 'POST',
+		);
+		$old    = DeliveryTable::insert( $this->timed( '2026-01-01 10:00:00', $failed ) );
+		$new    = DeliveryTable::insert( $this->timed( '2026-01-02 10:00:00', $failed ) );
+		$in1    = DeliveryTable::insert( array_merge( $in, $this->timed( '2026-01-03 10:00:00', $failed ) ) );
+		DeliveryTable::insert( array_merge( $in, $this->timed( '2026-01-04 10:00:00', 1 ) ) );
+
+		$found = DeliveryTable::query( array( 'page' => 1 ) );
+		$this->assertSame( array( $new, $old ), array_map( 'intval', array_column( $found['rows'], 'id' ) ) );
+		$this->assertSame( 2, $found['total'] );
+		$this->assertSame( 2, DeliveryTable::failed_since( '2026-01-01 00:00:00' ) );
+		$this->assertNull( DeliveryTable::get( $in1 ) );
+		$this->assertSame( $in1, (int) DeliveryTable::get( $in1, DeliveryTable::DIRECTION_INCOMING )['id'] );
+		$this->assertFalse( DeliveryTable::delete( $in1 ) );
+		$this->assertSame( 4, DeliveryTable::count() );
+		$this->assertSame( 2, DeliveryTable::count_incoming() );
+	}
+
+	/**
+	 * Row columns for a time and a result.
+	 *
+	 * @param string $gmt    The time.
+	 * @param int    $result The result.
+	 * @return array<string,mixed>
+	 */
+	private function timed( string $gmt, int $result ): array {
+		return array(
+			'created_gmt' => $gmt,
+			'result'      => $result,
+		);
+	}
+
+	public function test_a_failed_upgrade_does_not_empty_the_log(): void {
+		update_option( 'perfwhlog_db_version', '1' );
+		DeliveryTable::insert( array( 'result' => 1 ) );
+		$this->assertSame( 1, DeliveryTable::query( array() )['total'] );
 	}
 }

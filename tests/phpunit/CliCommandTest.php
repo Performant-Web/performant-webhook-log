@@ -119,4 +119,13 @@ class CliCommandTest extends WP_UnitTestCase {
 		$this->assertSame( 5, DeliveryTable::count() );
 		$this->assertStringContainsString( 'A clean-up is already running.', $out );
 	}
+
+	public function test_list_prints_outgoing_rows_only(): void {
+		$this->seed( 2, DeliveryTable::RESULT_DELIVERED );
+		DeliveryTable::insert( array( 'direction' => DeliveryTable::DIRECTION_INCOMING ) );
+
+		ob_start();
+		( new Command( true ) )->list_( array(), array( 'format' => 'json' ) );
+		$this->assertCount( 2, json_decode( ob_get_clean(), true ) );
+	}
 }

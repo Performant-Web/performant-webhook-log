@@ -216,4 +216,13 @@ class RestResendTest extends WebhookLabTestCase {
 
 		$this->assertSame( 404, $response->get_status() );
 	}
+
+	/** An incoming row cannot be sent again: 404, and the row stays. */
+	public function test_incoming_row_is_not_found(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		$id = DeliveryTable::insert( array( 'direction' => DeliveryTable::DIRECTION_INCOMING ) );
+
+		$this->assertSame( 404, $this->resend( $id, array(), $this->nonce() )->get_status() );
+		$this->assertNotNull( DeliveryTable::get( $id, DeliveryTable::DIRECTION_INCOMING ) );
+	}
 }

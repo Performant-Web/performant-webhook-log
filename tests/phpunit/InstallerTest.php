@@ -16,7 +16,7 @@ use WP_UnitTestCase;
  */
 class InstallerTest extends WP_UnitTestCase {
 
-	private const COLUMNS = array( 'id', 'created_gmt', 'webhook_id', 'webhook_name', 'topic', 'resource_id', 'host', 'path', 'code', 'duration_ms', 'result', 'error', 'resend_of', 'headers', 'request_body', 'response_body' );
+	private const COLUMNS = array( 'id', 'created_gmt', 'webhook_id', 'webhook_name', 'topic', 'resource_id', 'host', 'path', 'code', 'duration_ms', 'result', 'error', 'resend_of', 'headers', 'request_body', 'response_body', 'direction', 'method' );
 
 	private const OPTIONS = array( 'perfwhlog_db_version', 'perfwhlog_keep_data', 'perfwhlog_dismissed_disabled', 'perfwhlog_bodies', 'perfwhlog_retention_days' );
 
@@ -77,11 +77,11 @@ class InstallerTest extends WP_UnitTestCase {
 		$this->assertSame( self::COLUMNS, $columns );
 
 		$indexes = $wpdb->get_col( 'SHOW INDEX FROM ' . DeliveryTable::name(), 2 ); // phpcs:ignore WordPress.DB,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test.
-		foreach ( array( 'created_gmt', 'webhook_created', 'topic' ) as $index ) {
+		foreach ( array( 'created_gmt', 'webhook_created', 'topic', 'direction_created' ) as $index ) {
 			$this->assertContains( $index, $indexes );
 		}
 
-		$this->assertSame( '1', get_option( 'perfwhlog_db_version' ) );
+		$this->assertSame( '2', get_option( 'perfwhlog_db_version' ) );
 		$autoloaded = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", 'perfwhlog_db_version' ) ); // phpcs:ignore WordPress.DB -- Test.
 		$this->assertContains( $autoloaded, array( 'yes', 'on', 'auto-on', 'auto' ) );
 
@@ -124,7 +124,7 @@ class InstallerTest extends WP_UnitTestCase {
 	public function test_maybe_upgrade_reruns_install_from_an_older_version() {
 		update_option( 'perfwhlog_db_version', '0' );
 		Installer::maybe_upgrade();
-		$this->assertSame( '1', get_option( 'perfwhlog_db_version' ) );
+		$this->assertSame( '2', get_option( 'perfwhlog_db_version' ) );
 		$this->assertTrue( $this->table_exists() );
 	}
 
@@ -175,5 +175,37 @@ class InstallerTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->table_exists() );
 		$this->assertSame( array( 'perfwhlog_bodies', 'perfwhlog_retention_days' ), $this->existing_options() );
 		$this->assertFalse( wp_next_scheduled( Installer::CLEANUP ) );
+	}
+
+	public function test_v01_table_upgrades_to_v02_and_keeps_its_rows(): void {
+		global $wpdb;
+		Installer::install_site();
+		$table = DeliveryTable::name();
+		$wpdb->query( "ALTER TABLE {$table} DROP INDEX direction_created, DROP COLUMN direction, DROP COLUMN method" ); // phpcs:ignore WordPress.DB,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test.
+		update_option( 'perfwhlog_db_version', '1' );
+		for ( $i = 1; $i <= 3; $i++ ) {
+			$wpdb->insert( // phpcs:ignore WordPress.DB -- Test.
+				$table,
+				array(
+					'created_gmt'  => "2026-01-0{$i} 10:00:00",
+					'webhook_name' => "Hook $i",
+					'result'       => $i,
+				)
+			);
+		}
+		$before = $wpdb->get_results( "SELECT * FROM {$table} ORDER BY id", ARRAY_A ); // phpcs:ignore WordPress.DB,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test.
+
+		Installer::maybe_upgrade();
+
+		$this->assertSame( '2', get_option( 'perfwhlog_db_version' ) );
+		$this->assertContains( 'direction_created', $wpdb->get_col( "SHOW INDEX FROM {$table}", 2 ) ); // phpcs:ignore WordPress.DB,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test.
+		$after = $wpdb->get_results( "SELECT * FROM {$table} ORDER BY id", ARRAY_A ); // phpcs:ignore WordPress.DB,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test.
+		$this->assertCount( 3, $after );
+		foreach ( $after as $i => $row ) {
+			$this->assertSame( '0', (string) $row['direction'] );
+			$this->assertNull( $row['method'] );
+			unset( $row['direction'], $row['method'] );
+			$this->assertSame( $before[ $i ], $row );
+		}
 	}
 }

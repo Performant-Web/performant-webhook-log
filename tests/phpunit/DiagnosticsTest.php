@@ -138,4 +138,17 @@ class DiagnosticsTest extends WebhookLabTestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertStringContainsString( '== Environment ==', $response->get_data()['text'] );
 	}
+
+	/** Total rows is the whole table; incoming rows get their own line. */
+	public function test_counts_incoming_rows(): void {
+		Installer::install_site();
+		DeliveryTable::insert( array( 'result' => 1 ) );
+		DeliveryTable::insert( array( 'result' => 1 ) );
+		DeliveryTable::insert( array( 'direction' => DeliveryTable::DIRECTION_INCOMING ) );
+		DeliveryTable::insert( array( 'direction' => DeliveryTable::DIRECTION_INCOMING ) );
+
+		$text = Diagnostics::text();
+		$this->assertStringContainsString( 'Total rows: 4', $text );
+		$this->assertStringContainsString( 'Incoming rows: 2', $text );
+	}
 }
