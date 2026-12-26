@@ -8,6 +8,7 @@
 namespace Performant\WebhookLog\Tests;
 
 use Performant\WebhookLog\Lifecycle\Installer;
+use Performant\WebhookLog\Resend\Guard;
 use Performant\WebhookLog\Rest\Routes;
 use Performant\WebhookLog\Settings\Settings;
 use Performant\WebhookLog\Store\DeliveryTable;
@@ -182,6 +183,58 @@ class RestRoutesTest extends WebhookLabTestCase {
 		$this->assertNull( $this->call( 'GET', "/deliveries/$gone" )->get_data()['bodies_note'] );
 
 		$this->assertSame( 404, $this->call( 'GET', '/deliveries/999999' )->get_status() );
+	}
+
+	/**
+	 * A row of an active lab webhook whose order exists: the kind of row the resend button works for.
+	 *
+	 * @return int The row id.
+	 */
+	private function resendable_row(): int {
+		$webhook = perfwhlog_lab_webhook( 'order.updated', 'https://ok.lab.test/hook' );
+		$order   = wc_create_order();
+		return $this->row(
+			array(
+				'webhook_id'  => $webhook->get_id(),
+				'topic'       => 'order.updated',
+				'resource_id' => $order->get_id(),
+				'result'      => DeliveryTable::RESULT_FAILED,
+			)
+		);
+	}
+
+	/** An active webhook and an existing order: the view offers \"Send again\" (SPEC F7). */
+	public function test_view_allows_resend_for_an_existing_order(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$id = $this->resendable_row();
+
+		$resend = $this->call( 'GET', "/deliveries/$id" )->get_data()['resend'];
+		$this->assertTrue( $resend['allowed'] );
+		$this->assertArrayNotHasKey( 'reason', $resend );
+	}
+
+	/** A row sent just now still shows the button; pressing it answers \"Already sent just now\" (SPEC F7). */
+	public function test_view_keeps_the_button_for_a_row_sent_just_now(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$id = $this->resendable_row();
+		Guard::mark_sent( $id );
+
+		$resend = $this->call( 'GET', "/deliveries/$id" )->get_data()['resend'];
+		$this->assertTrue( $resend['allowed'] );
+		$this->assertArrayNotHasKey( 'reason', $resend );
+	}
+
+	/** A paused webhook hides the button and the view gives the Guard's reason (SPEC F7). */
+	public function test_view_refuses_a_paused_webhook_with_the_reason(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$id      = $this->resendable_row();
+		$webhook = wc_get_webhook( (int) DeliveryTable::get( $id )['webhook_id'] );
+		$webhook->set_status( 'paused' );
+		$webhook->save();
+
+		$resend = $this->call( 'GET', "/deliveries/$id" )->get_data()['resend'];
+		$this->assertFalse( $resend['allowed'] );
+		$this->assertStringContainsString( 'paused', $resend['reason'] );
 	}
 
 	/** Delete removes one row; delete-bodies keeps rows. */
