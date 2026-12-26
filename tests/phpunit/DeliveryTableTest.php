@@ -253,6 +253,69 @@ class DeliveryTableTest extends WP_UnitTestCase {
 		$this->assertSame( 'Disabled', DeliveryTable::result_label( $this->args( 'result', 3, 'code', null ) ) );
 	}
 
+	/**
+	 * Incoming rows say "Answered" and "Failed" (SPEC F10); outgoing rows keep the v0.1 words.
+	 */
+	public function test_incoming_result_labels(): void {
+		$this->assertSame( 'Answered (200)', DeliveryTable::result_label( self::incoming( 1, 200 ) ) );
+		$this->assertSame( 'Answered (302)', DeliveryTable::result_label( self::incoming( 1, 302 ) ) );
+		$this->assertSame( 'Failed (401)', DeliveryTable::result_label( self::incoming( 2, 401 ) ) );
+		$this->assertSame( 'Failed (500)', DeliveryTable::result_label( self::incoming( 2, 500 ) ) );
+		$this->assertSame( 'Failed', DeliveryTable::result_label( self::incoming( 2, null ) ) );
+		$this->assertSame( 'Answered', DeliveryTable::result_label( self::incoming( 1, null ) ) );
+		$this->assertSame( 'Delivered (200)', DeliveryTable::result_label( self::outgoing( 1, 200 ) ) );
+	}
+
+	/**
+	 * A row of the given direction.
+	 *
+	 * @param int      $result    The result column.
+	 * @param int|null $code      The response code.
+	 * @param int      $direction The direction column.
+	 * @return array<string,mixed>
+	 */
+	private static function row_of( int $result, ?int $code, int $direction ): array {
+		return array(
+			'result'    => $result,
+			'code'      => $code,
+			'direction' => $direction,
+		);
+	}
+
+	/**
+	 * An incoming row.
+	 *
+	 * @param int      $result The result column.
+	 * @param int|null $code   The response code.
+	 * @return array<string,mixed>
+	 */
+	private static function incoming( int $result, ?int $code ): array {
+		return self::row_of( $result, $code, DeliveryTable::DIRECTION_INCOMING );
+	}
+
+	/**
+	 * An outgoing row.
+	 *
+	 * @param int      $result The result column.
+	 * @param int|null $code   The response code.
+	 * @return array<string,mixed>
+	 */
+	private static function outgoing( int $result, ?int $code ): array {
+		return self::row_of( $result, $code, DeliveryTable::DIRECTION_OUTGOING );
+	}
+
+	/**
+	 * The result an incoming call is stored with: below 400 is delivered; 400 and up, or no code, is failed.
+	 */
+	public function test_incoming_result_mapping(): void {
+		$this->assertSame( DeliveryTable::RESULT_DELIVERED, DeliveryTable::incoming_result( 200 ) );
+		$this->assertSame( DeliveryTable::RESULT_DELIVERED, DeliveryTable::incoming_result( 302 ) );
+		$this->assertSame( DeliveryTable::RESULT_FAILED, DeliveryTable::incoming_result( 401 ) );
+		$this->assertSame( DeliveryTable::RESULT_FAILED, DeliveryTable::incoming_result( 404 ) );
+		$this->assertSame( DeliveryTable::RESULT_FAILED, DeliveryTable::incoming_result( 500 ) );
+		$this->assertSame( DeliveryTable::RESULT_FAILED, DeliveryTable::incoming_result( null ) );
+	}
+
 	public function test_a_missing_table_is_quiet(): void {
 		$this->drop_table();
 		$this->expectOutputString( '' );
