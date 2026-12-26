@@ -151,9 +151,22 @@ final class Installer {
 				delete_option( 'perfwhlog_keep_data' );
 				delete_option( 'perfwhlog_dismissed_disabled' );
 				delete_option( 'perfwhlog_db_version' );
+				self::delete_transients();
 				wp_unschedule_hook( self::CLEANUP );
 			}
 		);
+	}
+
+	/**
+	 * Remove the resend windows and the clean-up lock. An expired transient stays in the options table
+	 * until something reads it, so they are deleted by name, not by waiting for them to expire.
+	 */
+	private static function delete_transients(): void {
+		global $wpdb;
+		$value   = $wpdb->esc_like( '_transient_perfwhlog_' ) . '%';
+		$timeout = $wpdb->esc_like( '_transient_timeout_perfwhlog_' ) . '%';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Our own transients, in this site's options table.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $value, $timeout ) );
 	}
 
 	/**
