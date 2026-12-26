@@ -11,13 +11,54 @@ See every webhook your WooCommerce store sends: where, the answer, how long, and
 
 == Description ==
 
-Performant Webhook Log is in development and not yet released.
+Performant Webhook Log is a webhook delivery log for WooCommerce. A WooCommerce webhook failed again and again can end up disabled, and WooCommerce says nothing about why. This plugin keeps a log of every delivery, shows the cause and the fix, and lets you resend webhook deliveries safely.
 
 = What is logged =
 
 For each webhook WooCommerce sends: the time, the webhook, its topic, the destination host and path (never the query string), the response code, how long it took, and the result. Message bodies are stored only for the topics you switch on.
 
+= Features =
+
+* The log of every WooCommerce webhook delivery: time, webhook, topic, host and path, code, duration and result.
+* Filters by webhook, result (delivered, failed or disabled) and date.
+* A detail view with the likely cause and how to fix it.
+* A notice on the log screen when WooCommerce switches a webhook off.
+* Message bodies are off by default. Switch them on per topic. They are cut to 8 KB, masked, and cleared after 7 days.
+* Send again for one delivery, with a warning when it may be a duplicate.
+* Retention of 7, 30 or 90 days, and never more than the newest 10,000 deliveries.
+* WordPress's personal-data export and erase tools cover stored bodies.
+* WP-CLI: `wp performant-webhook-log list` and `purge`.
+* Copy diagnostics, for support, from the Log tab or from Site Health.
+
 == Frequently Asked Questions ==
+
+= Why did WooCommerce switch off my webhook? =
+
+WooCommerce switches a webhook off after repeated failed deliveries, and the log screen shows a notice such as "WooCommerce switched off <name> after <n> failed deliveries. Last answer: <code>." Fix the receiver, then set the webhook to Active in WooCommerce → Settings → Advanced → Webhooks.
+
+= What does "This webhook is paused in WooCommerce" mean? =
+
+The webhook is paused, so the send is refused with "This webhook is paused in WooCommerce. Set it to Active there to send again." Set it to Active in WooCommerce, then send again. A disabled webhook shows "This webhook is disabled in WooCommerce. Set it to Active there to send again." and is fixed the same way.
+
+= What does "Already sent just now" mean? =
+
+You asked to send a delivery again that was sent a moment ago, so the plugin waits. Try again after a short while.
+
+= What does "That order no longer exists" mean? =
+
+The record the webhook is about has been deleted, so there is nothing to send. The same sentence is shown for a product, a customer or a coupon ("That product no longer exists", "That customer no longer exists", "That coupon no longer exists").
+
+= What does "Not stored: bodies are off for this topic" mean? =
+
+Message bodies are off by default. The body was not kept because the topic is switched off. Switch it on in the plugin's settings to store bodies for that topic. Bodies that were off when a delivery was sent, or that were cleared after 7 days, show "Not stored: bodies were off when this was sent, or were cleared after 7 days."
+
+= What does "WooCommerce is not active, so no webhooks are being sent or logged." mean? =
+
+WooCommerce is deactivated, so WooCommerce sends no webhooks and the plugin logs none. The log is kept and nothing is deleted. Activate WooCommerce to resume.
+
+= Does it log incoming webhooks? =
+
+No. It logs only the deliveries WooCommerce sends.
 
 = How long is the log kept? =
 
