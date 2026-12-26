@@ -8,7 +8,7 @@
 namespace Performant\WebhookLog\Settings;
 
 /**
- * The four options from SPEC §9 Data. No screen and no REST route here.
+ * The options from SPEC §9 Data. No screen and no REST route here.
  */
 final class Settings {
 
@@ -16,6 +16,7 @@ final class Settings {
 	public const RETENTION = 'perfwhlog_retention_days';
 	public const KEEP_DATA = 'perfwhlog_keep_data';
 	public const DISMISSED = 'perfwhlog_dismissed_disabled';
+	public const INCOMING  = 'perfwhlog_incoming_paths';
 
 	public const RETENTION_CHOICES = array( 7, 30, 90 );
 	public const RETENTION_DEFAULT = 30;
@@ -127,5 +128,27 @@ final class Settings {
 		sort( $ids );
 		$ids = array_slice( $ids, -self::DISMISSED_MAX );
 		update_option( self::DISMISSED, $ids, false );
+	}
+
+	/**
+	 * Paths the owner added for incoming calls (SPEC §9 v0.2 data). Already cleaned by KnownPaths.
+	 *
+	 * @return string[]
+	 */
+	public static function incoming_paths(): array {
+		$paths = get_option( self::INCOMING, array() );
+		if ( ! is_array( $paths ) ) {
+			return array();
+		}
+		return array_values( array_filter( $paths, 'is_string' ) );
+	}
+
+	/**
+	 * Replace the owner's paths. Autoloaded: the path check runs on every request and may cost no query (SPEC §10).
+	 *
+	 * @param string[] $paths Paths already cleaned and limited by KnownPaths.
+	 */
+	public static function set_incoming_paths( array $paths ): void {
+		update_option( self::INCOMING, array_values( $paths ), true );
 	}
 }

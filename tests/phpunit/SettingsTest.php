@@ -20,6 +20,7 @@ class SettingsTest extends WP_UnitTestCase {
 		'perfwhlog_retention_days',
 		'perfwhlog_keep_data',
 		'perfwhlog_dismissed_disabled',
+		'perfwhlog_incoming_paths',
 	);
 
 	public function set_up() {
@@ -74,6 +75,14 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'perfwhlog_retention_days', $alloptions );
 		$this->assertArrayNotHasKey( 'perfwhlog_keep_data', $alloptions );
 		$this->assertArrayNotHasKey( 'perfwhlog_dismissed_disabled', $alloptions );
+	}
+
+	public function test_incoming_paths_default_empty_and_autoloaded(): void {
+		$this->assertSame( array(), Settings::incoming_paths() );
+		Settings::set_incoming_paths( array( '/a/' ) );
+		wp_cache_flush();
+		$this->assertArrayHasKey( 'perfwhlog_incoming_paths', wp_load_alloptions() );
+		$this->assertSame( array( '/a/' ), Settings::incoming_paths() );
 	}
 
 	public function test_retention_accepts_only_seven_thirty_and_ninety(): void {
