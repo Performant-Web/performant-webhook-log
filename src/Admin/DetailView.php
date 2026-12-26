@@ -28,7 +28,7 @@ final class DetailView {
 	 * @param string $hook_suffix The admin page's hook suffix.
 	 */
 	public static function enqueue( string $hook_suffix ): void {
-		if ( ! str_ends_with( $hook_suffix, '_page_' . ListScreen::SLUG ) || ! isset( $_GET['delivery'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen choice.
+		if ( ! str_ends_with( $hook_suffix, '_page_' . ListScreen::SLUG ) || ! ( isset( $_GET['delivery'] ) || ( isset( $_GET['tab'] ) && 'settings' === $_GET['tab'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen choice.
 			return;
 		}
 		wp_enqueue_script( self::SCRIPT, plugins_url( 'assets/js/webhook-log.js', PERFWHLOG_FILE ), array(), PERFWHLOG_VERSION, true );
@@ -36,21 +36,26 @@ final class DetailView {
 			self::SCRIPT,
 			'perfwhlogAdmin',
 			array(
-				'root'     => esc_url_raw( rest_url( 'performant-webhook-log/v1/deliveries/' ) ),
-				'nonce'    => wp_create_nonce( 'wp_rest' ),
-				'listUrl'  => esc_url_raw( self::back_url() ),
-				'entryUrl' => esc_url_raw( add_query_arg( 'page', ListScreen::SLUG, admin_url( 'admin.php' ) ) ),
-				'i18n'     => array(
-					'delete'       => __( 'Delete this entry', 'performant-webhook-log' ),
-					'tryAgain'     => __( 'Try again', 'performant-webhook-log' ),
-					'failed'       => __( 'The entry could not be deleted.', 'performant-webhook-log' ),
+				'root'      => esc_url_raw( rest_url( 'performant-webhook-log/v1/deliveries/' ) ),
+				'nonce'     => wp_create_nonce( 'wp_rest' ),
+				'listUrl'   => esc_url_raw( self::back_url() ),
+				'bodiesUrl' => esc_url_raw( rest_url( 'performant-webhook-log/v1/bodies' ) ),
+				'entryUrl'  => esc_url_raw( add_query_arg( 'page', ListScreen::SLUG, admin_url( 'admin.php' ) ) ),
+				'i18n'      => array(
+					'delete'        => __( 'Delete this entry', 'performant-webhook-log' ),
+					'tryAgain'      => __( 'Try again', 'performant-webhook-log' ),
+					'failed'        => __( 'The entry could not be deleted.', 'performant-webhook-log' ),
 					/* translators: %s: the receiver's host name. */
-					'confirm'      => __( 'This sends this webhook again to %s. If the receiver already got it, it may create a duplicate, such as a second order.', 'performant-webhook-log' ),
-					'sending'      => __( 'Sending…', 'performant-webhook-log' ),
+					'confirm'       => __( 'This sends this webhook again to %s. If the receiver already got it, it may create a duplicate, such as a second order.', 'performant-webhook-log' ),
+					'sending'       => __( 'Sending…', 'performant-webhook-log' ),
 					/* translators: %s: the result, such as "Delivered (200)". */
-					'sentAgain'    => __( 'Sent again: %s.', 'performant-webhook-log' ),
-					'viewNew'      => __( 'View the new entry', 'performant-webhook-log' ),
-					'resendFailed' => __( 'It could not be sent again.', 'performant-webhook-log' ),
+					'sentAgain'     => __( 'Sent again: %s.', 'performant-webhook-log' ),
+					'viewNew'       => __( 'View the new entry', 'performant-webhook-log' ),
+					'resendFailed'  => __( 'It could not be sent again.', 'performant-webhook-log' ),
+					'confirmBodies' => __( 'Delete every stored message body now? The log entries stay.', 'performant-webhook-log' ),
+					/* translators: %s: number of entries. */
+					'bodiesDeleted' => __( 'Deleted the bodies of %s entries.', 'performant-webhook-log' ),
+					'bodiesFailed'  => __( 'The bodies could not be deleted.', 'performant-webhook-log' ),
 				),
 			)
 		);
