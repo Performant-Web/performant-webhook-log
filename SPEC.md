@@ -299,6 +299,7 @@ Masking rules (Redactor), in order: email-like strings → `[email]`; any run of
 | A webhook delivery (already a background job in Action Scheduler) | at most 1 insert query and 2 ms of our code; with bodies on, at most 1 insert and 5 ms for an 8 KB body (figures are starting points to confirm) | a test on `woocommerce_webhook_delivery` |
 | Our log screen | at most 6 queries and 300 ms on 10,000 rows | PHPUnit and the nightly fixture |
 | Clean-up | 500 rows per batch, 20 seconds per batch | a test with 10,000 rows |
+| An insert past the 10,000-row cap (v0.2) | measured: 1 insert, 1 count and at most 2 deletes (incoming rows first, then outgoing only if none is left) | `DeliveryTableTest`, `IncomingRetentionTest` |
 | A request to a watched path (v0.2) | at most 1 insert query and 2 ms of our code; a request to any other path: 0 queries and one in-memory path check (figures are starting points to confirm) | a test on a watched and an unwatched path |
 | Incoming tab (v0.2) | at most 6 queries and 300 ms on 10,000 rows | PHPUnit and the nightly fixture |
 

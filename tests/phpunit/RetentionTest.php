@@ -98,6 +98,16 @@ class RetentionTest extends WP_UnitTestCase {
 		$this->assertNotNull( DeliveryTable::get( 501 ) );
 	}
 
+	public function test_cap_clean_up_deletes_a_batch_incoming_first(): void {
+		global $wpdb;
+		$this->bulk( 10000, 0 );
+		$wpdb->query( 'INSERT INTO ' . DeliveryTable::name() . ' (created_gmt, result, direction) VALUES ' . implode( ',', array_fill( 0, 500, $wpdb->prepare( '(%s, 1, 1)', gmdate( 'Y-m-d H:i:s' ) ) ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL -- Test setup.
+		$this->assertSame( 10500, DeliveryTable::count() );
+		$this->assertSame( 500, DeliveryTable::delete_over_cap( DeliveryTable::ROW_CAP, Retention::BATCH ) );
+		$this->assertSame( 10000, DeliveryTable::count() );
+		$this->assertSame( 0, DeliveryTable::count_incoming() );
+	}
+
 	public function test_batches_carry_limit_and_finish(): void {
 		$this->bulk( 10000, 40, true );
 		$queries = array();

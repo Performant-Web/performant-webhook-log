@@ -113,7 +113,7 @@ class DeliveryTableTest extends WP_UnitTestCase {
 		$this->assertSame( array_reverse( $ids ), $listed );
 	}
 
-	public function test_cap_is_kept_by_one_delete(): void {
+	public function test_cap_costs_one_count_and_at_most_two_deletes(): void {
 		global $wpdb;
 		$this->bulk( DeliveryTable::ROW_CAP );
 		$first = (int) $wpdb->get_var( 'SELECT MIN(id) FROM ' . DeliveryTable::name() ); // phpcs:ignore WordPress.DB -- Test.
@@ -129,7 +129,7 @@ class DeliveryTableTest extends WP_UnitTestCase {
 		$this->assertSame( DeliveryTable::ROW_CAP, DeliveryTable::count() );
 		$this->assertNull( DeliveryTable::get( $first ) );
 		$kinds = array_map( static fn( $s ) => strtoupper( strtok( ltrim( $s ), ' ' ) ), $log );
-		$this->assertSame( array( 'INSERT', 'DELETE' ), $kinds );
+		$this->assertSame( array( 'INSERT', 'SELECT', 'DELETE', 'DELETE' ), $kinds );
 	}
 
 	private function seed_list(): int {
