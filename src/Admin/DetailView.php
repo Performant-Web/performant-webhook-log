@@ -58,6 +58,7 @@ final class DetailView {
 					'bodiesDeleted' => __( 'Deleted the bodies of %s entries.', 'performant-webhook-log' ),
 					'copied'        => __( 'Copied.', 'performant-webhook-log' ),
 					'copyFailed'    => __( 'It could not be copied. Select the text below and copy it.', 'performant-webhook-log' ),
+					'loadFailed'    => __( 'The diagnostics could not be loaded. Reload the page and try again.', 'performant-webhook-log' ),
 					'bodiesFailed'  => __( 'The bodies could not be deleted.', 'performant-webhook-log' ),
 				),
 			)

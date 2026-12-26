@@ -8,6 +8,7 @@
 namespace Performant\WebhookLog\Tests;
 
 use Performant\WebhookLog\Admin\Diagnostics;
+use Performant\WebhookLog\Lifecycle\Installer;
 use Performant\WebhookLog\Rest\Routes;
 use Performant\WebhookLog\Store\DeliveryTable;
 use WC_Webhook;
@@ -70,6 +71,23 @@ class DiagnosticsTest extends WebhookLabTestCase {
 		$text = Diagnostics::text();
 		$this->assertStringContainsString( 'disabled: 1', $text );
 		$this->assertStringContainsString( 'WooCommerce switched off a webhook after failed deliveries', $text );
+	}
+
+	/** No clean-up event means a problem with its fix. */
+	public function test_unscheduled_cleanup_is_a_problem(): void {
+		wp_clear_scheduled_hook( Installer::CLEANUP );
+
+		$this->assertStringContainsString( 'The nightly clean-up is not scheduled. Deactivate and activate the plugin.', Diagnostics::text() );
+	}
+
+	/**
+	 * Without WooCommerce the problem is named. WooCommerce is always loaded in this suite,
+	 * so the private problems() gets null directly, the value webhook_counts() returns without it.
+	 */
+	public function test_missing_woocommerce_is_a_problem(): void {
+		$problems = ( new \ReflectionMethod( Diagnostics::class, 'problems' ) )->invoke( null, null );
+
+		$this->assertContains( 'WooCommerce is not active, so nothing is logged.', $problems );
 	}
 
 	/** Nothing identifying, no request made. */
