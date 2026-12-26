@@ -228,6 +228,27 @@
 		window.wp.a11y.speak( message );
 	}
 
+	// On a plain-HTTP admin navigator.clipboard is undefined. A refused copy must still
+	// show the text, so both a missing API and a rejected write go to the fallback.
+	function copy( text ) {
+		if ( ! window.navigator.clipboard ) {
+			fallback( text, cfg.i18n.copyFailed );
+			return Promise.resolve();
+		}
+		return Promise.resolve()
+			.then( function () {
+				return window.navigator.clipboard.writeText( text );
+			} )
+			.then(
+				function () {
+					window.wp.a11y.speak( cfg.i18n.copied );
+				},
+				function () {
+					fallback( text, cfg.i18n.copyFailed );
+				}
+			);
+	}
+
 	button.addEventListener( 'click', function () {
 		button.disabled = true;
 		area.hidden = true;
@@ -242,19 +263,14 @@
 				}
 				return response.json();
 			} )
-			.then( function ( data ) {
-				return window.navigator.clipboard
-					.writeText( data.text )
-					.then( function () {
-						window.wp.a11y.speak( cfg.i18n.copied );
-					} )
-					.catch( function () {
-						fallback( data.text, cfg.i18n.copyFailed );
-					} );
-			} )
-			.catch( function () {
-				window.wp.a11y.speak( cfg.i18n.copyFailed );
-			} )
+			.then(
+				function ( data ) {
+					return copy( data.text );
+				},
+				function () {
+					window.wp.a11y.speak( cfg.i18n.loadFailed );
+				}
+			)
 			.then( function () {
 				button.disabled = false;
 			} );
