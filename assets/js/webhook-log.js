@@ -7,6 +7,11 @@
 		return;
 	}
 
+	// The Incoming tab's view deletes through its own route and returns to its own list.
+	const incoming = box.hasAttribute( 'data-incoming' ) && cfg.incoming;
+	const root = incoming ? cfg.incoming.root : cfg.root;
+	const listUrl = incoming ? cfg.incoming.listUrl : cfg.listUrl;
+
 	const button = document.createElement( 'button' );
 	button.type = 'button';
 	button.className = 'button button-link-delete';
@@ -38,7 +43,7 @@
 	function remove() {
 		button.disabled = true;
 		window
-			.fetch( cfg.root + box.getAttribute( 'data-id' ), {
+			.fetch( root + box.getAttribute( 'data-id' ), {
 				method: 'DELETE',
 				credentials: 'same-origin',
 				headers: { 'X-WP-Nonce': cfg.nonce },
@@ -46,7 +51,7 @@
 			.then( function ( response ) {
 				return response.json().then( function ( data ) {
 					if ( response.ok ) {
-						window.location.href = cfg.listUrl;
+						window.location.href = listUrl;
 						return;
 					}
 					showError( ( data && data.message ) || cfg.i18n.failed );

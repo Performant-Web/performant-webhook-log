@@ -28,7 +28,7 @@ final class DetailView {
 	 * @param string $hook_suffix The admin page's hook suffix.
 	 */
 	public static function enqueue( string $hook_suffix ): void {
-		if ( ! str_ends_with( $hook_suffix, '_page_' . ListScreen::SLUG ) || ! ( isset( $_GET['delivery'] ) || ( isset( $_GET['tab'] ) && 'settings' === $_GET['tab'] ) || ! isset( $_GET['tab'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen choice.
+		if ( ! str_ends_with( $hook_suffix, '_page_' . ListScreen::SLUG ) || ! ( isset( $_GET['delivery'] ) || ( isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'settings', 'incoming' ), true ) ) || ! isset( $_GET['tab'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen choice.
 			return;
 		}
 		wp_enqueue_script( self::SCRIPT, plugins_url( 'assets/js/webhook-log.js', PERFWHLOG_FILE ), array( 'wp-a11y' ), PERFWHLOG_VERSION, true );
@@ -39,6 +39,10 @@ final class DetailView {
 				'root'      => esc_url_raw( rest_url( 'performant-webhook-log/v1/deliveries/' ) ),
 				'nonce'     => wp_create_nonce( 'wp_rest' ),
 				'listUrl'   => esc_url_raw( self::back_url() ),
+				'incoming'  => array(
+					'root'    => esc_url_raw( rest_url( 'performant-webhook-log/v1/incoming/' ) ),
+					'listUrl' => esc_url_raw( add_query_arg( 'deleted', 1, IncomingTab::back_url() ) ),
+				),
 				'bodiesUrl' => esc_url_raw( rest_url( 'performant-webhook-log/v1/bodies' ) ),
 				'diagUrl'   => esc_url_raw( rest_url( 'performant-webhook-log/v1/diagnostics' ) ),
 				'entryUrl'  => esc_url_raw( add_query_arg( 'page', ListScreen::SLUG, admin_url( 'admin.php' ) ) ),

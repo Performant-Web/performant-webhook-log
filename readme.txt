@@ -78,4 +78,5 @@ Yes. Tools > Export Personal Data lists the deliveries whose stored body holds t
 * Nightly clean-up by age, row cap and 7-day bodies.
 * WP-CLI: `wp performant-webhook-log list` (the screen's filters) and `purge` (runs the clean-up now).
 * A notice on our screen when WooCommerce switches a webhook off, with Dismiss.
+* Incoming tab: calls to known paths, with filters in the URL, a one-call view with cause and fix, and Delete.
 * "Send again" on an entry's detail view, after a confirm that warns of duplicates; shows the result or why it cannot be sent.
