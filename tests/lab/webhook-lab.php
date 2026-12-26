@@ -143,6 +143,7 @@ if ( ! function_exists( 'perfwhlog_lab_requests' ) ) {
 		remove_filter( 'pre_http_request', 'perfwhlog_lab_receiver', 10 );
 		perfwhlog_lab_auth_header( false );
 		perfwhlog_lab_max_failures( null );
+		perfwhlog_lab_incoming_off();
 	}
 
 	/**
@@ -217,6 +218,65 @@ if ( ! function_exists( 'perfwhlog_lab_requests' ) ) {
 	 */
 	function perfwhlog_lab_deliver( WC_Webhook $webhook, $arg ): void {
 		$webhook->deliver( $arg );
+	}
+
+	/**
+	 * The lab's REST route and `wc-api` callback (SPEC §15.7). Both answer with the code asked for in `?code=` (200,
+	 * 401 or 500) so a test can watch a request that succeeds, is refused and fails. Off until asked for.
+	 */
+	function perfwhlog_lab_incoming_on(): void {
+		add_action( 'rest_api_init', 'perfwhlog_lab_register_route' );
+		add_action( 'woocommerce_api_perfwhlog_lab', 'perfwhlog_lab_wc_api_callback' );
+	}
+
+	/** Turn the lab's incoming route and callback off. */
+	function perfwhlog_lab_incoming_off(): void {
+		remove_action( 'rest_api_init', 'perfwhlog_lab_register_route' );
+		remove_action( 'woocommerce_api_perfwhlog_lab', 'perfwhlog_lab_wc_api_callback' );
+	}
+
+	/** Register `perfwhlog-lab/v1/answer`. */
+	function perfwhlog_lab_register_route(): void {
+		register_rest_route(
+			'perfwhlog-lab/v1',
+			'/answer',
+			array(
+				'methods'             => 'GET',
+				'callback'            => 'perfwhlog_lab_route_answer',
+				'permission_callback' => '__return_true',
+			)
+		);
+	}
+
+	/**
+	 * The lab route's answer.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	function perfwhlog_lab_route_answer( $request ) {
+		$code = (int) $request->get_param( 'code' );
+		if ( 401 === $code || 500 === $code ) {
+			return new WP_Error( 'perfwhlog_lab_' . $code, 'Lab answer ' . $code, array( 'status' => $code ) );
+		}
+		$response = new WP_REST_Response( array( 'lab' => 'ok' ), 200 );
+		$response->header( 'X-Lab-Answer', 'ok' );
+		return $response;
+	}
+
+	/**
+	 * The lab `wc-api` callback (`?wc-api=perfwhlog_lab` or `/wc-api/perfwhlog_lab/`). It sets the code from
+	 * `?code=` the way a real callback does (status_header) and prints a body. WooCommerce's handler ends with
+	 * `die( '-1' )`; the lab throws instead when `$GLOBALS['perfwhlog_lab_wc_api_throw']` is set, so a test can
+	 * go on after it.
+	 */
+	function perfwhlog_lab_wc_api_callback(): void {
+		$code = isset( $_GET['code'] ) ? (int) $_GET['code'] : 200; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a lab callback.
+		status_header( 500 === $code ? 500 : 200 );
+		echo 'lab wc-api body ' . (int) $code; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- an integer.
+		if ( ! empty( $GLOBALS['perfwhlog_lab_wc_api_throw'] ) ) {
+			throw new RuntimeException( 'perfwhlog lab: stands in for the die() that ends the wc-api handler' );
+		}
 	}
 
 	// In the tests the case turns the receiver on; on a site (mu-plugin) it is on from the start.
