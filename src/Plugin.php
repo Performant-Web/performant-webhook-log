@@ -56,6 +56,7 @@ final class Plugin {
 		add_action( 'admin_enqueue_scripts', array( Admin\DetailView::class, 'enqueue' ), 10, 1 );
 
 		add_action( 'rest_api_init', array( Rest\Routes::class, 'register' ) );
+		add_action( 'rest_api_init', array( Rest\IncomingRoutes::class, 'register' ) );
 
 		add_action( 'rest_api_init', array( Admin\Diagnostics::class, 'register_route' ) );
 		add_filter( 'debug_information', array( Admin\Diagnostics::class, 'site_health' ), 10, 1 );
