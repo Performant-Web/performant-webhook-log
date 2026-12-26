@@ -116,6 +116,9 @@ if ( ! function_exists( 'perfwhlog_lab_requests' ) ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- a test-only log.
 			file_put_contents( WP_CONTENT_DIR . '/perfwhlog-lab.jsonl', wp_json_encode( $record ) . "\n", FILE_APPEND | LOCK_EX );
 		}
+		// WordPress fires http_api_debug after each transport answer. pre_http_request skips that, so the lab
+		// fires it as the transport would (the ping is logged from it, SPEC §9).
+		do_action( 'http_api_debug', $answer, 'response', 'WpOrg\Requests\Requests', $args, $url );
 		return $answer;
 	}
 

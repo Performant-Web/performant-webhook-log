@@ -45,6 +45,77 @@ final class DeliveryListener {
 	}
 
 	/**
+	 * When the ping WooCommerce is sending started, or null. WooCommerce's deliver_ping() fires no delivery hook.
+	 *
+	 * @var float|null
+	 */
+	private static ?float $ping_started = null;
+
+	/**
+	 * Filter `woocommerce_webhook_http_args`. WooCommerce passes a null $arg only for a ping, so this notes when
+	 * the ping starts and returns the arguments unchanged (SPEC §9).
+	 *
+	 * @param mixed $http_args The request arguments.
+	 * @param mixed $arg       The resource id, or null for a ping.
+	 * @return mixed The request arguments, unchanged.
+	 */
+	public static function start_ping( $http_args = null, $arg = null ) {
+		if ( null === $arg ) {
+			self::$ping_started = microtime( true );
+		}
+		return $http_args;
+	}
+
+	/**
+	 * Action `http_api_debug`, fired after every HTTP request. Writes the row for the pending ping only, and
+	 * forgets it. Our own check ties the request to a webhook: its delivery URL and the body WooCommerce's ping sends.
+	 *
+	 * @param mixed $response The response array or a WP_Error.
+	 * @param mixed $context  'response' for a finished request.
+	 * @param mixed $transport The transport class (unused).
+	 * @param mixed $args      The request arguments.
+	 * @param mixed $url       The requested URL.
+	 */
+	public static function finish_ping( $response = null, $context = '', $transport = '', $args = array(), $url = '' ): void {
+		if ( null === self::$ping_started || 'response' !== $context ) {
+			return;
+		}
+		try {
+			$args       = (array) $args;
+			$webhook_id = self::ping_webhook_id( $args, (string) $url );
+			if ( 0 === $webhook_id ) {
+				return;
+			}
+			$headers  = isset( $args['headers'] ) ? (array) $args['headers'] : array();
+			$duration = microtime( true ) - self::$ping_started;
+
+			self::$ping_started = null;
+
+			$row = self::build_row( array( 'headers' => $headers ), $response, $duration, 0, $webhook_id );
+			// The ping's body is only the webhook id, and no body is stored for it.
+			unset( $row['request_body'], $row['response_body'] );
+			$row['topic'] = 'ping';
+			DeliveryTable::insert( $row );
+		} catch ( Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- A failure to log must never reach WooCommerce.
+			unset( $e );
+		}
+	}
+
+	/**
+	 * The id of the webhook this request pings, or 0 when the request is not a ping to that webhook's URL.
+	 *
+	 * @param array<string,mixed> $args Request arguments.
+	 * @param string              $url  Requested URL.
+	 */
+	private static function ping_webhook_id( array $args, string $url ): int {
+		if ( ! preg_match( '/^webhook_id=(\d+)$/', (string) ( $args['body'] ?? '' ), $matches ) || ! function_exists( 'wc_get_webhook' ) ) {
+			return 0;
+		}
+		$webhook = wc_get_webhook( (int) $matches[1] );
+		return $webhook && $webhook->get_delivery_url() === $url ? (int) $matches[1] : 0;
+	}
+
+	/**
 	 * The row for one delivery.
 	 *
 	 * @param array<string,mixed> $http_args  Request arguments.
