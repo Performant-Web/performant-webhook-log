@@ -6,3 +6,5 @@
  */
 
 define( 'WP_UNINSTALL_PLUGIN', 'performant-webhook-log/performant-webhook-log.php' );
+
+require_once __DIR__ . '/stubs/wp-cli.php';

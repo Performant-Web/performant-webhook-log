@@ -35,5 +35,6 @@ Yes. Tools > Export Personal Data lists the deliveries whose stored body holds t
 * Log each webhook delivery: host, path, code, duration and result; bodies only for topics switched on.
 * Log WooCommerce's test ping when a webhook is created, as topic "ping".
 * Nightly clean-up by age, row cap and 7-day bodies.
+* WP-CLI: `wp performant-webhook-log list` (the screen's filters) and `purge` (runs the clean-up now).
 * A notice on our screen when WooCommerce switches a webhook off, with Dismiss.
 * "Send again" on an entry's detail view, after a confirm that warns of duplicates; shows the result or why it cannot be sent.
