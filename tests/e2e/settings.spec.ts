@@ -45,6 +45,8 @@ test.describe( 'Settings', () => {
 		await page.goto( SETTINGS );
 		await box.uncheck();
 		await save.click();
+		await expect( page.locator( '.notice-success' ) ).toContainText( 'Settings saved.' );
+		await expect( box ).not.toBeChecked();
 		const second = testsCli( SEED ).trim();
 		await page.goto( `/wp-admin/admin.php?page=perfwhlog&delivery=${ second }` );
 		await expect( page.getByText( 'Not stored: bodies are off for this topic' ).first() ).toBeVisible();
