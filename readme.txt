@@ -23,10 +23,15 @@ For each webhook WooCommerce sends: the time, the webhook, its topic, the destin
 
 30 days by default (you can pick 7, 30 or 90), and never more than the newest 10,000 deliveries. Stored message bodies are cleared after 7 days.
 
+= Does it work with WordPress's privacy tools? =
+
+Yes. Tools > Export Personal Data lists the deliveries whose stored body holds the person's email address, and Tools > Erase Personal Data clears those bodies (the rows stay; they hold no personal data without a body). Email addresses are masked before a body is saved, so a match is rare. The plugin also suggests text for your privacy policy.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* Privacy: a personal-data exporter and eraser for stored bodies, matched by email address, and suggested privacy-policy text.
 * Log each webhook delivery: host, path, code, duration and result; bodies only for topics switched on.
 * Log WooCommerce's test ping when a webhook is created, as topic "ping".
 * Nightly clean-up by age, row cap and 7-day bodies.

@@ -52,6 +52,10 @@ final class Plugin {
 
 		add_action( 'rest_api_init', array( Rest\Routes::class, 'register' ) );
 
+		add_filter( 'wp_privacy_personal_data_exporters', array( Privacy\Registration::class, 'register_exporter' ), 10, 1 );
+		add_filter( 'wp_privacy_personal_data_erasers', array( Privacy\Registration::class, 'register_eraser' ), 10, 1 );
+		add_action( 'admin_init', array( Privacy\Registration::class, 'add_policy_text' ), 10, 0 );
+
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
 

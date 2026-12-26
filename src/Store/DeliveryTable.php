@@ -253,6 +253,46 @@ final class DeliveryTable {
 	}
 
 	/**
+	 * One page of rows whose stored request or response body contains $needle, lowest id first (SPEC F8).
+	 * Rows without bodies never match.
+	 *
+	 * @param string $needle   The literal text to find; LIKE wildcards in it are escaped.
+	 * @param int    $page     The page, from 1.
+	 * @param int    $per_page Rows per page.
+	 * @return array<int,array<string,mixed>> Every column; empty when nothing matches or the table is missing.
+	 */
+	public static function with_body_matching( string $needle, int $page, int $per_page ): array {
+		global $wpdb;
+		$rows = self::quietly(
+			static function () use ( $wpdb, $needle, $page, $per_page ) {
+				$like = '%' . $wpdb->esc_like( $needle ) . '%';
+				return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::name() . ' WHERE request_body LIKE %s OR response_body LIKE %s ORDER BY id ASC LIMIT %d OFFSET %d', $like, $like, $per_page, ( max( 1, $page ) - 1 ) * $per_page ), ARRAY_A );
+			}
+		);
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Set both bodies to NULL on the given rows.
+	 *
+	 * @param array<int,int> $ids Row ids.
+	 * @return int Rows changed.
+	 */
+	public static function clear_bodies_of( array $ids ): int {
+		global $wpdb;
+		$ids = array_values( array_filter( array_map( 'intval', $ids ) ) );
+		if ( ! $ids ) {
+			return 0;
+		}
+		return self::changed(
+			static function () use ( $wpdb, $ids ) {
+				$in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+				return $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::name() . " SET request_body = NULL, response_body = NULL WHERE id IN ( {$in} )", $ids ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The %d list is built in $in.
+			}
+		);
+	}
+
+	/**
 	 * Delete up to $limit of the oldest rows beyond the newest $cap, lowest id first.
 	 *
 	 * @param int $cap   Rows to keep.
