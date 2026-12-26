@@ -151,4 +151,13 @@ class DiagnosticsTest extends WebhookLabTestCase {
 		$this->assertStringContainsString( 'Total rows: 4', $text );
 		$this->assertStringContainsString( 'Incoming rows: 2', $text );
 	}
+
+	public function test_incoming_paths_counted_but_not_printed(): void {
+		update_option( 'perfwhlog_incoming_paths', array( '/private-one/', '/private-two/' ) );
+		$text = Diagnostics::text();
+		delete_option( 'perfwhlog_incoming_paths' );
+		$this->assertMatchesRegularExpression( '/Incoming paths watched: \d+ known, 2 added/', $text );
+		$this->assertStringNotContainsString( 'private-one', $text );
+		$this->assertStringNotContainsString( 'private-two', $text );
+	}
 }

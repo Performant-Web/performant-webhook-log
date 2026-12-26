@@ -9,6 +9,7 @@
 
 namespace Performant\WebhookLog\Admin;
 
+use Performant\WebhookLog\Incoming\KnownPaths;
 use Performant\WebhookLog\Settings\Settings;
 
 /**
@@ -18,6 +19,12 @@ final class SettingsTab {
 
 	public const ACTION = 'perfwhlog_save_settings';
 	public const NONCE  = 'perfwhlog_settings';
+
+	public const ADD_ACTION    = 'perfwhlog_add_path';
+	public const REMOVE_ACTION = 'perfwhlog_remove_path';
+
+	/** Transient (per user) that carries a refusal and the typed value across the redirect. */
+	private const PATH_FLASH = 'perfwhlog_path_flash_';
 
 	/**
 	 * The tab's URL.
@@ -95,6 +102,52 @@ final class SettingsTab {
 			. esc_html__( 'Keep the log and settings when the plugin is deleted', 'performant-webhook-log' ) . '</label></p>';
 		submit_button();
 		echo '</form>';
+		self::incoming_section();
+	}
+
+	/**
+	 * Incoming paths (F12): the known ones, the owner's with Remove, and one input to add. Plain forms, no JavaScript.
+	 */
+	private static function incoming_section(): void {
+		$flash = get_transient( self::PATH_FLASH . get_current_user_id() );
+		delete_transient( self::PATH_FLASH . get_current_user_id() );
+		$flash = is_array( $flash ) ? $flash : array();
+
+		echo '<h2>' . esc_html__( 'Incoming paths', 'performant-webhook-log' ) . '</h2>';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only notice flags.
+		if ( isset( $_GET['path_added'] ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Path added. Calls to it are logged from now on.', 'performant-webhook-log' ) . '</p></div>';
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only notice flags.
+		if ( isset( $_GET['path_removed'] ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Path removed. Calls already logged stay until they expire.', 'performant-webhook-log' ) . '</p></div>';
+		}
+		echo '<h3>' . esc_html__( 'Always watched', 'performant-webhook-log' ) . '</h3><ul>';
+		foreach ( KnownPaths::known() as $path ) {
+			echo '<li><code>' . esc_html( $path ) . '</code></li>';
+		}
+		echo '</ul><h3>' . esc_html__( 'Added by you', 'performant-webhook-log' ) . '</h3>';
+		$owner = KnownPaths::owner();
+		if ( ! $owner ) {
+			echo '<p>' . esc_html__( 'None yet.', 'performant-webhook-log' ) . '</p>';
+		}
+		foreach ( $owner as $path ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><p><code>' . esc_html( $path ) . '</code> ';
+			echo '<input type="hidden" name="action" value="' . esc_attr( self::REMOVE_ACTION ) . '"><input type="hidden" name="path" value="' . esc_attr( $path ) . '">';
+			wp_nonce_field( self::REMOVE_ACTION );
+			echo '<button type="submit" class="button-link button-link-delete">' . esc_html__( 'Remove', 'performant-webhook-log' )
+				. '<span class="screen-reader-text"> ' . esc_html( $path ) . '</span></button></p></form>';
+		}
+		if ( ! empty( $flash['error'] ) ) {
+			echo '<div class="notice notice-error inline"><p id="perfwhlog-path-error" role="alert">' . esc_html( (string) $flash['error'] ) . '</p></div>';
+		}
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<input type="hidden" name="action" value="' . esc_attr( self::ADD_ACTION ) . '">';
+		wp_nonce_field( self::ADD_ACTION );
+		echo '<p><label for="perfwhlog-new-path">' . esc_html__( 'Add a path', 'performant-webhook-log' ) . '</label> '
+			. '<input type="text" name="path" id="perfwhlog-new-path" class="regular-text code" placeholder="/my-callback/" value="' . esc_attr( (string) ( $flash['value'] ?? '' ) ) . '"> ';
+		echo '<button type="submit" class="button">' . esc_html__( 'Add', 'performant-webhook-log' ) . '</button></p></form>';
+		echo '<p class="description">' . esc_html__( 'Up to 20 paths. Exact paths only, beginning with /. Calls to other paths are not logged.', 'performant-webhook-log' ) . '</p>';
 	}
 
 	/**
@@ -146,6 +199,71 @@ final class SettingsTab {
 
 		if ( $redirect ) {
 			wp_safe_redirect( add_query_arg( 'saved', '1', self::url() ) );
+			exit;
+		}
+	}
+
+	/**
+	 * Add one path (F12): capability, nonce, then KnownPaths decides. A refusal saves nothing.
+	 *
+	 * @param bool $redirect Whether to redirect and exit (tests pass false).
+	 */
+	public static function handle_add_path( bool $redirect = true ): void {
+		self::guard( self::ADD_ACTION );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Checked in guard().
+		$typed = isset( $_POST['path'] ) && is_string( $_POST['path'] ) ? wp_unslash( $_POST['path'] ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$result = KnownPaths::add( $typed );
+		$args   = array( 'path_added' => '1' );
+		if ( is_wp_error( $result ) ) {
+			$args = array();
+			set_transient(
+				self::PATH_FLASH . get_current_user_id(),
+				array(
+					'error' => $result->get_error_message(),
+					'value' => $typed,
+				),
+				MINUTE_IN_SECONDS
+			);
+		}
+		self::back( $args, $redirect );
+	}
+
+	/**
+	 * Remove one of the owner's paths.
+	 *
+	 * @param bool $redirect Whether to redirect and exit (tests pass false).
+	 */
+	public static function handle_remove_path( bool $redirect = true ): void {
+		self::guard( self::REMOVE_ACTION );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Checked in guard().
+		$path = isset( $_POST['path'] ) && is_string( $_POST['path'] ) ? wp_unslash( $_POST['path'] ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		KnownPaths::remove( $path );
+		self::back( array( 'path_removed' => '1' ), $redirect );
+	}
+
+	/**
+	 * Capability, then nonce: both end in 403.
+	 *
+	 * @param string $nonce_action The nonce action.
+	 */
+	private static function guard( string $nonce_action ): void {
+		if ( ! current_user_can( ListScreen::CAPABILITY ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'performant-webhook-log' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( $nonce_action );
+	}
+
+	/**
+	 * Back to the tab.
+	 *
+	 * @param array<string,string> $args     Query args for the notice.
+	 * @param bool                 $redirect Whether to redirect and exit.
+	 */
+	private static function back( array $args, bool $redirect ): void {
+		if ( $redirect ) {
+			wp_safe_redirect( add_query_arg( $args, self::url() ) );
 			exit;
 		}
 	}

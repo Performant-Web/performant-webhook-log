@@ -47,6 +47,17 @@ test.describe( 'Settings', () => {
 		await save.click();
 		await expect( page.locator( '.notice-success' ) ).toContainText( 'Settings saved.' );
 		await expect( box ).not.toBeChecked();
+
+		// F12: add a path, see it under "Added by you", remove it.
+		await page.getByLabel( 'Add a path' ).fill( '/my-callback/' );
+		await page.getByRole( 'button', { name: 'Add', exact: true } ).click();
+		await expect( page.locator( '.notice-success' ) ).toContainText( 'Path added.' );
+		await expect( page.getByRole( 'heading', { name: 'Added by you' } ) ).toBeVisible();
+		await expect( page.locator( 'code', { hasText: '/my-callback/' } ) ).toBeVisible();
+		await page.getByRole( 'button', { name: /Remove/ } ).click();
+		await expect( page.locator( '.notice-success' ) ).toContainText( 'Path removed.' );
+		await expect( page.locator( 'code', { hasText: '/my-callback/' } ) ).toHaveCount( 0 );
+
 		const second = testsCli( SEED ).trim();
 		await page.goto( `/wp-admin/admin.php?page=perfwhlog&delivery=${ second }` );
 		await expect( page.getByText( 'Not stored: bodies are off for this topic' ).first() ).toBeVisible();
