@@ -8,6 +8,7 @@
 namespace Performant\WebhookLog\Admin;
 
 use Performant\WebhookLog\Diagnosis\CauseMap;
+use Performant\WebhookLog\Resend\Guard;
 use Performant\WebhookLog\Settings\Settings;
 use Performant\WebhookLog\Store\DeliveryTable;
 
@@ -35,13 +36,21 @@ final class DetailView {
 			self::SCRIPT,
 			'perfwhlogAdmin',
 			array(
-				'root'    => esc_url_raw( rest_url( 'performant-webhook-log/v1/deliveries/' ) ),
-				'nonce'   => wp_create_nonce( 'wp_rest' ),
-				'listUrl' => esc_url_raw( self::back_url() ),
-				'i18n'    => array(
-					'delete'   => __( 'Delete this entry', 'performant-webhook-log' ),
-					'tryAgain' => __( 'Try again', 'performant-webhook-log' ),
-					'failed'   => __( 'The entry could not be deleted.', 'performant-webhook-log' ),
+				'root'     => esc_url_raw( rest_url( 'performant-webhook-log/v1/deliveries/' ) ),
+				'nonce'    => wp_create_nonce( 'wp_rest' ),
+				'listUrl'  => esc_url_raw( self::back_url() ),
+				'entryUrl' => esc_url_raw( add_query_arg( 'page', ListScreen::SLUG, admin_url( 'admin.php' ) ) ),
+				'i18n'     => array(
+					'delete'       => __( 'Delete this entry', 'performant-webhook-log' ),
+					'tryAgain'     => __( 'Try again', 'performant-webhook-log' ),
+					'failed'       => __( 'The entry could not be deleted.', 'performant-webhook-log' ),
+					/* translators: %s: the receiver's host name. */
+					'confirm'      => __( 'This sends this webhook again to %s. If the receiver already got it, it may create a duplicate, such as a second order.', 'performant-webhook-log' ),
+					'sending'      => __( 'Sending…', 'performant-webhook-log' ),
+					/* translators: %s: the result, such as "Delivered (200)". */
+					'sentAgain'    => __( 'Sent again: %s.', 'performant-webhook-log' ),
+					'viewNew'      => __( 'View the new entry', 'performant-webhook-log' ),
+					'resendFailed' => __( 'It could not be sent again.', 'performant-webhook-log' ),
 				),
 			)
 		);
@@ -80,9 +89,26 @@ final class DetailView {
 			echo '<tr><th scope="row">' . esc_html( $label ) . '</th><td>' . $html . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Each value is escaped where it is built.
 		}
 		echo '</tbody></table>';
-		// A place for "Send again" (a later issue).
-		echo '<div id="perfwhlog-resend"></div>';
+		self::resend( $row );
 		echo '<p id="perfwhlog-actions" data-id="' . esc_attr( (string) $id ) . '"></p>';
+	}
+
+	/**
+	 * "Send again" when the Guard allows it (a press too soon still shows it: the route answers), else the
+	 * Guard's reason (SPEC F7, F3). The button stays hidden until the script shows it: it needs the REST nonce.
+	 *
+	 * @param array<string,mixed> $row The stored row.
+	 */
+	private static function resend( array $row ): void {
+		$error = Guard::check( $row );
+		if ( null !== $error && 'perfwhlog_too_soon' !== $error->get_error_code() ) {
+			echo '<div id="perfwhlog-resend"><p>' . esc_html( $error->get_error_message() ) . '</p></div>';
+			return;
+		}
+		echo '<div id="perfwhlog-resend" data-id="' . esc_attr( (string) (int) $row['id'] ) . '" data-host="' . esc_attr( (string) $row['host'] ) . '">'
+			. '<p><button type="button" class="button button-primary" id="perfwhlog-resend-button" hidden>' . esc_html__( 'Send again', 'performant-webhook-log' ) . '</button></p>'
+			. '<p class="description">' . esc_html__( "Sent with today's data, not the stored copy. If it fails, WooCommerce counts it toward switching this webhook off, as it does any delivery.", 'performant-webhook-log' ) . '</p>'
+			. '</div>';
 	}
 
 	/**

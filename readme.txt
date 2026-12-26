@@ -31,3 +31,4 @@ For each webhook WooCommerce sends: the time, the webhook, its topic, the destin
 * Log WooCommerce's test ping when a webhook is created, as topic "ping".
 * Nightly clean-up by age, row cap and 7-day bodies.
 * A notice on our screen when WooCommerce switches a webhook off, with Dismiss.
+* "Send again" on an entry's detail view, after a confirm that warns of duplicates; shows the result or why it cannot be sent.
