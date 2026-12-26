@@ -94,13 +94,9 @@ final class DeliveryTable {
 			return 0;
 		}
 
-		// Ids only grow, so this keeps at most ROW_CAP rows without a COUNT.
+		// Past the cap, incoming rows go first, so a busy callback path never pushes out the outgoing log (SPEC F13).
 		if ( $id > self::ROW_CAP ) {
-			self::quietly(
-				static function () use ( $wpdb, $id ) {
-					return $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::name() . ' WHERE id <= %d', $id - self::ROW_CAP ) );
-				}
-			);
+			self::delete_over_cap( self::ROW_CAP, 100 );
 		}
 
 		do_action( 'perfwhlog_row_written', $id, $row );
@@ -327,22 +323,41 @@ final class DeliveryTable {
 	}
 
 	/**
-	 * Delete up to $limit of the oldest rows beyond the newest $cap, lowest id first.
+	 * When the table holds more than $cap rows, delete the excess, at most $limit rows: the oldest incoming rows
+	 * first, and only when none is left the oldest outgoing rows (SPEC F13). Lowest id first.
 	 *
 	 * @param int $cap   Rows to keep.
 	 * @param int $limit The most rows to delete.
 	 * @return int Rows deleted; 0 when there are at most $cap rows.
 	 */
 	public static function delete_over_cap( int $cap, int $limit ): int {
+		$excess = self::count() - max( 0, $cap );
+		$want   = min( $excess, $limit );
+		if ( $want <= 0 ) {
+			return 0;
+		}
+		if ( ! self::has_direction() ) {
+			return self::delete_oldest( '', $want );
+		}
+		$deleted = self::delete_oldest( ' WHERE direction = ' . self::DIRECTION_INCOMING, $want );
+		if ( $deleted < $want ) {
+			$deleted += self::delete_oldest( '', $want - $deleted );
+		}
+		return $deleted;
+	}
+
+	/**
+	 * Delete the $limit lowest-id rows that match a fixed WHERE fragment.
+	 *
+	 * @param string $where Our own constant fragment, or an empty string.
+	 * @param int    $limit The most rows to delete.
+	 * @return int Rows deleted.
+	 */
+	private static function delete_oldest( string $where, int $limit ): int {
 		global $wpdb;
 		return self::changed(
-			static function () use ( $wpdb, $cap, $limit ) {
-				$table  = self::name();
-				$oldest = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} ORDER BY id DESC LIMIT 1 OFFSET %d", max( 0, $cap - 1 ) ) );
-				if ( null === $oldest ) {
-					return 0;
-				}
-				return $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id < %d ORDER BY id ASC LIMIT %d", $oldest, $limit ) );
+			static function () use ( $wpdb, $where, $limit ) {
+				return $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::name() . $where . ' ORDER BY id ASC LIMIT %d', $limit ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Our own table name and constant fragment.
 			}
 		);
 	}
