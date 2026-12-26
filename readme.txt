@@ -34,7 +34,7 @@ For each webhook WooCommerce sends: the time, the webhook, its topic, the destin
 
 = Why did WooCommerce switch off my webhook? =
 
-WooCommerce switches a webhook off after repeated failed deliveries, and the log screen shows a notice such as "WooCommerce switched off <name> after <n> failed deliveries. Last answer: <code>." Fix the receiver, then set the webhook to Active in WooCommerce → Settings → Advanced → Webhooks.
+WooCommerce switches a webhook off after repeated failed deliveries, and the log screen shows a notice such as "WooCommerce switched off <name> after <n> failed deliveries. Last answer: <code>." Fix the receiver, then set the webhook to Active in WooCommerce → Settings → Advanced → Webhooks. A webhook disabled this way stays off until you set it to Active.
 
 = What does "This webhook is paused in WooCommerce" mean? =
 
