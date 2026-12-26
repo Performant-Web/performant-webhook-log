@@ -59,3 +59,101 @@
 
 	button.addEventListener( 'click', remove );
 } )();
+
+/*
+ * "Send again" (SPEC F7). One request per confirmed press: never on load, in a loop or on a timer.
+ * The button is in the page but hidden; without this script it stays hidden, as it needs the REST nonce.
+ */
+( function () {
+	'use strict';
+	const cfg = window.perfwhlogAdmin;
+	const box = document.getElementById( 'perfwhlog-resend' );
+	const button = document.getElementById( 'perfwhlog-resend-button' );
+	if ( ! cfg || ! box || ! button ) {
+		return;
+	}
+	const label = button.textContent;
+	let notice = null;
+	button.hidden = false;
+
+	function show( kind, message, link, retry ) {
+		if ( notice ) {
+			notice.remove();
+		}
+		notice = document.createElement( 'div' );
+		notice.className = 'notice notice-' + kind + ' inline';
+		notice.setAttribute( 'role', 'error' === kind ? 'alert' : 'status' );
+		const text = document.createElement( 'p' );
+		text.textContent = message;
+		if ( link ) {
+			const a = document.createElement( 'a' );
+			a.href = link;
+			a.textContent = cfg.i18n.viewNew;
+			text.append( ' ', a );
+		}
+		if ( retry ) {
+			const again = document.createElement( 'button' );
+			again.type = 'button';
+			again.className = 'button';
+			again.textContent = cfg.i18n.tryAgain;
+			again.addEventListener( 'click', send );
+			text.append( ' ', again );
+		}
+		notice.appendChild( text );
+		box.insertBefore( notice, button.parentNode.nextSibling );
+		button.disabled = false;
+		button.textContent = label;
+	}
+
+	function done( data ) {
+		const code = Number( data.code ) || 0;
+		let link = null;
+		if ( data.row_id > 0 ) {
+			link = cfg.entryUrl + '&delivery=' + Number( data.row_id );
+		}
+		show(
+			code >= 200 && code <= 302 ? 'success' : 'warning',
+			cfg.i18n.sentAgain.replace( '%s', data.result ) +
+				( data.note ? ' ' + data.note : '' ),
+			link,
+			false
+		);
+	}
+
+	function send() {
+		button.disabled = true;
+		button.textContent = cfg.i18n.sending;
+		window
+			.fetch( cfg.root + box.getAttribute( 'data-id' ) + '/resend', {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: { 'X-WP-Nonce': cfg.nonce },
+			} )
+			.then( function ( response ) {
+				return response.json().then( function ( data ) {
+					if ( response.ok ) {
+						done( data );
+						return;
+					}
+					show(
+						'error',
+						( data && data.message ) || cfg.i18n.resendFailed,
+						null,
+						response.status >= 500
+					);
+				} );
+			} )
+			.catch( function () {
+				show( 'error', cfg.i18n.resendFailed, null, true );
+			} );
+	}
+
+	button.addEventListener( 'click', function () {
+		const host = box.getAttribute( 'data-host' );
+		// The browser's own dialog: no build step, keyboard and screen-reader accessible (issue #33's decision).
+		// eslint-disable-next-line no-alert
+		if ( window.confirm( cfg.i18n.confirm.replace( '%s', host ) ) ) {
+			send();
+		}
+	} );
+} )();
