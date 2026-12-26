@@ -62,6 +62,13 @@ class InstallerTest extends WP_UnitTestCase {
 		return array_values( array_filter( self::OPTIONS, static fn( $o ) => false !== get_option( $o ) ) );
 	}
 
+	/** The names of our transients (and their timeouts) in the options table. */
+	private function transient_options(): array {
+		global $wpdb;
+		$like = '%' . $wpdb->esc_like( 'transient_' ) . '%' . $wpdb->esc_like( 'perfwhlog_' ) . '%';
+		return $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name", $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Test.
+	}
+
 	public function test_activate_creates_table_version_and_event() {
 		global $wpdb;
 		Installer::activate( false );
@@ -146,6 +153,18 @@ class InstallerTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->table_exists() );
 		$this->assertSame( array(), $this->existing_options() );
 		$this->assertFalse( wp_next_scheduled( Installer::CLEANUP ) );
+	}
+
+	public function test_uninstall_removes_the_resend_and_clean_up_transients_even_with_keep() {
+		Installer::activate( false );
+		$this->seed_options();
+		// A send window that has expired stays in the options table until something reads it.
+		set_transient( 'perfwhlog_resend_3', 1, 10 );
+		update_option( '_transient_timeout_perfwhlog_resend_3', time() - 60 );
+		set_transient( 'perfwhlog_cleanup_lock', 1, 60 );
+		Installer::uninstall();
+
+		$this->assertSame( array(), $this->transient_options() );
 	}
 
 	public function test_uninstall_with_keep_leaves_the_log_and_two_settings() {

@@ -215,6 +215,7 @@ The 8 KB cap is a starting point from the research; it is measured against real 
 | `perfwhlog_dismissed_disabled` | option | empty | yes |
 | `perfwhlog_db_version` | option | current | yes |
 | Nightly clean-up | one scheduled event | on activation | yes |
+| Resend windows (`perfwhlog_resend_<row id>`, 10 s) and the clean-up lock | transients | none | yes, always, including expired ones left in the options table |
 
 Masking rules (Redactor), in order: email-like strings → `[email]`; any run of 13 to 19 digits (with spaces or dashes) → `[number]`; any string of 32 or more letters, digits, `-`, `_` or `.` with no spaces → `[token]`; values of keys named `password`, `secret`, `token`, `key`, `authorization`, `card` or `cvv`, at any depth of a JSON body, → `[hidden]`. Masking is best-effort and the settings screen says so; it does not make a body free of personal data (names and addresses remain).
 
