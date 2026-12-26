@@ -1,0 +1,123 @@
+<?php
+/**
+ * Copy diagnostics (CORE C8).
+ *
+ * @package Performant\WebhookLog
+ */
+
+namespace Performant\WebhookLog\Tests;
+
+use Performant\WebhookLog\Admin\Diagnostics;
+use Performant\WebhookLog\Rest\Routes;
+use Performant\WebhookLog\Store\DeliveryTable;
+use WC_Webhook;
+use WP_REST_Request;
+use WP_REST_Server;
+
+/**
+ * Covers Diagnostics.
+ */
+class DiagnosticsTest extends WebhookLabTestCase {
+
+	/**
+	 * Calls made through the HTTP API.
+	 *
+	 * @var array<int,int>
+	 */
+	private array $http = array();
+
+	/** A fresh REST server with our routes. */
+	public function set_up(): void {
+		parent::set_up();
+		global $wp_rest_server; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$wp_rest_server = new WP_REST_Server(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress's hook.
+		$this->http = array();
+		add_filter(
+			'pre_http_request',
+			function ( $pre ) {
+				$this->http[] = 1;
+				return $pre;
+			}
+		);
+	}
+
+	/** Drop the server. */
+	public function tear_down(): void {
+		global $wp_rest_server; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$wp_rest_server = null; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		parent::tear_down();
+	}
+
+	/** Each heading is there. */
+	public function test_headings(): void {
+		$text = Diagnostics::text();
+		foreach ( array( 'Environment', 'Settings', 'Active plugins and theme', 'Scheduling', 'Webhooks', 'Log', 'Last 20 rows', 'Problems detected' ) as $heading ) {
+			$this->assertStringContainsString( "== $heading ==", $text );
+		}
+	}
+
+	/** A disabled webhook is a problem with its fix. */
+	public function test_disabled_webhook_is_listed(): void {
+		$webhook = new WC_Webhook();
+		$webhook->set_name( 'ERP orders' );
+		$webhook->set_topic( 'order.created' );
+		$webhook->set_delivery_url( 'https://erp.example.net/secret-path' );
+		$webhook->set_status( 'disabled' );
+		$webhook->set_user_id( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$webhook->save();
+
+		$text = Diagnostics::text();
+		$this->assertStringContainsString( 'disabled: 1', $text );
+		$this->assertStringContainsString( 'WooCommerce switched off a webhook after failed deliveries', $text );
+	}
+
+	/** Nothing identifying, no request made. */
+	public function test_nothing_personal_and_no_http(): void {
+		$admin_email = 'boss-admin@example.org';
+		update_option( 'admin_email', $admin_email );
+		DeliveryTable::insert(
+			array(
+				'webhook_id'   => 1,
+				'webhook_name' => 'ERP orders',
+				'topic'        => 'order.created',
+				'resource_id'  => 5,
+				'host'         => 'erp.example.net',
+				'path'         => '/secret-path',
+				'code'         => 500,
+				'duration_ms'  => 12,
+				'result'       => DeliveryTable::RESULT_FAILED,
+				'request_body' => '{"email":"ann@example.com"}',
+			)
+		);
+		$text = Diagnostics::text();
+		$this->assertStringContainsString( 'erp.example.net', $text );
+		foreach ( array( '/secret-path', 'ERP orders', 'ann@example.com', $admin_email ) as $secret ) {
+			$this->assertStringNotContainsString( $secret, $text );
+		}
+		preg_match_all( '/https?:\/\/[^\s\/]+(\/\S*)?/', $text, $urls );
+		$this->assertSame( array(), array_filter( $urls[1] ), 'No URL has a path.' );
+		$this->assertSame( array(), $this->http );
+	}
+
+	/** Site Health gets the section. */
+	public function test_site_health_section(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$info = apply_filters( 'debug_information', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress's hook.
+		$this->assertArrayHasKey( 'performant-webhook-log', $info );
+		$this->assertNotEmpty( $info['performant-webhook-log']['fields'] );
+	}
+
+	/** Customers get 403, shop managers the text. */
+	public function test_route_access(): void {
+		$call = static function (): \WP_REST_Response {
+			return rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . Routes::NAMESPACE . '/diagnostics' ) );
+		};
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'customer' ) ) );
+		$this->assertSame( 403, $call()->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		$response = $call();
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertStringContainsString( '== Environment ==', $response->get_data()['text'] );
+	}
+}

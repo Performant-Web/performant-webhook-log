@@ -209,3 +209,54 @@
 			} );
 	} );
 } )();
+
+/* "Copy diagnostics" (CORE C8): fetches the text on click, so the list render runs no extra query. Hidden without JS. */
+( function () {
+	'use strict';
+	const cfg = window.perfwhlogAdmin;
+	const button = document.getElementById( 'perfwhlog-copy-diagnostics' );
+	const area = document.getElementById( 'perfwhlog-diagnostics-text' );
+	if ( ! cfg || ! button || ! area ) {
+		return;
+	}
+	button.hidden = false;
+
+	function fallback( text, message ) {
+		area.value = text;
+		area.hidden = false;
+		area.select();
+		window.wp.a11y.speak( message );
+	}
+
+	button.addEventListener( 'click', function () {
+		button.disabled = true;
+		area.hidden = true;
+		window
+			.fetch( cfg.diagUrl, {
+				credentials: 'same-origin',
+				headers: { 'X-WP-Nonce': cfg.nonce },
+			} )
+			.then( function ( response ) {
+				if ( ! response.ok ) {
+					throw new Error( 'failed' );
+				}
+				return response.json();
+			} )
+			.then( function ( data ) {
+				return window.navigator.clipboard
+					.writeText( data.text )
+					.then( function () {
+						window.wp.a11y.speak( cfg.i18n.copied );
+					} )
+					.catch( function () {
+						fallback( data.text, cfg.i18n.copyFailed );
+					} );
+			} )
+			.catch( function () {
+				window.wp.a11y.speak( cfg.i18n.copyFailed );
+			} )
+			.then( function () {
+				button.disabled = false;
+			} );
+	} );
+} )();

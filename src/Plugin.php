@@ -52,6 +52,9 @@ final class Plugin {
 
 		add_action( 'rest_api_init', array( Rest\Routes::class, 'register' ) );
 
+		add_action( 'rest_api_init', array( Admin\Diagnostics::class, 'register_route' ) );
+		add_filter( 'debug_information', array( Admin\Diagnostics::class, 'site_health' ), 10, 1 );
+
 		add_filter( 'wp_privacy_personal_data_exporters', array( Privacy\Registration::class, 'register_exporter' ), 10, 1 );
 		add_filter( 'wp_privacy_personal_data_erasers', array( Privacy\Registration::class, 'register_eraser' ), 10, 1 );
 		add_action( 'admin_init', array( Privacy\Registration::class, 'add_policy_text' ), 10, 0 );
