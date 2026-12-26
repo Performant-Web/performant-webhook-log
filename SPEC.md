@@ -265,6 +265,7 @@ The 8 KB cap is a starting point from the research; it is measured against real 
 | Deliveries | the table above | none | yes, unless "keep" ticked |
 | `perfwhlog_bodies` (topics with bodies on) | option | empty list | yes, unless "keep" |
 | `perfwhlog_retention_days` | option | 30 (7, 30 or 90) | yes, unless "keep" |
+| `perfwhlog_incoming_paths` (v0.2; incoming rows are in the table) | option | empty list | yes, unless "keep" |
 | `perfwhlog_keep_data` | option | off | yes |
 | `perfwhlog_dismissed_disabled` | option | empty | yes |
 | `perfwhlog_db_version` | option | current | yes |

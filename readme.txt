@@ -17,6 +17,10 @@ Performant Webhook Log is a webhook delivery log for WooCommerce. A WooCommerce 
 
 For each webhook WooCommerce sends: the time, the webhook, its topic, the destination host and path (never the query string), the response code, how long it took, and the result. Message bodies are stored only for the topics you switch on.
 
+= Incoming calls =
+
+The plugin also logs calls your site receives, at known paths only: WooCommerce's own callback paths and the paths you add in WooCommerce → Webhook Log → Settings → Incoming paths. For each call it stores the time, the method, the path, the response code and how long it took. It never stores the caller's address, headers or message, and it never changes the answer your site gives. Calls to other paths are not logged. They are listed on the Incoming tab.
+
 = Features =
 
 * The log of every WooCommerce webhook delivery: time, webhook, topic, host and path, code, duration and result.
@@ -58,7 +62,7 @@ WooCommerce is deactivated, so WooCommerce sends no webhooks and the plugin logs
 
 = Does it log incoming webhooks? =
 
-No. It logs only the deliveries WooCommerce sends.
+Known paths only: calls to other paths are not logged. It logs calls to WooCommerce's own callback paths and to the paths you add under Settings → Incoming paths, with the time, method, path, response code and duration. Headers, the message and the caller's address are never stored.
 
 = How long is the log kept? =
 
@@ -72,6 +76,7 @@ Yes. Tools > Export Personal Data lists the deliveries whose stored body holds t
 
 = 0.1.0 =
 * In development.
+* 0.2: log incoming calls to WooCommerce's known callback paths and paths you add.
 * Settings: add or remove the incoming paths whose calls are logged (up to 20, exact paths); Copy diagnostics counts them.
 * Privacy: a personal-data exporter and eraser for stored bodies, matched by email address, and suggested privacy-policy text.
 * Log each webhook delivery: host, path, code, duration and result; bodies only for topics switched on.

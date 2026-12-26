@@ -114,6 +114,7 @@ final class Registration {
 			"\n\n",
 			array(
 				__( 'When this site sends a WooCommerce webhook, Performant Webhook Log records the delivery: the time, the webhook, the topic, the destination host and path, the response code, how long it took and whether it was delivered.', 'performant-webhook-log' ),
+				__( 'On calls this site receives at the paths it watches, it records the time, the method, the path, the response code and how long it took; it never stores the caller\'s address, headers or message.', 'performant-webhook-log' ),
 				__( 'Message bodies are off by default. They are stored only for the topics the site owner switches on. A stored body can hold names, addresses and email addresses; email addresses, long numbers and token-like strings are masked before it is saved, so an email address is rarely found in it.', 'performant-webhook-log' ),
 				__( 'Stored bodies are cleared after 7 days. Rows are deleted after the retention the site owner picks (30 days by default, or 7 or 90 days), and the log never keeps more than 10,000 rows.', 'performant-webhook-log' ),
 				__( 'Nothing is sent to us or to anyone else.', 'performant-webhook-log' ),
