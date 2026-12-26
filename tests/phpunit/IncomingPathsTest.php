@@ -7,7 +7,9 @@
 
 namespace Performant\WebhookLog\Tests;
 
+use Performant\WebhookLog\Admin\SettingsTab;
 use Performant\WebhookLog\Incoming\KnownPaths;
+use WPDieException;
 use WP_UnitTestCase;
 
 /**
@@ -114,5 +116,100 @@ class IncomingPathsTest extends WP_UnitTestCase {
 		KnownPaths::is_watched( '/a/' );
 		KnownPaths::is_watched( '/nope/' );
 		$this->assertSame( $before, $wpdb->num_queries );
+	}
+
+	/**
+	 * Post to a handler as the given user.
+	 *
+	 * @param string $action The nonce action.
+	 * @param string $path   The posted path.
+	 * @param bool   $nonce  Whether to send a valid nonce.
+	 */
+	private function post( string $action, string $path, bool $nonce = true ): void {
+		$fields = array( 'path' => $path );
+		if ( $nonce ) {
+			$fields['_wpnonce'] = wp_create_nonce( $action );
+		}
+		$_POST    = $fields;
+		$_REQUEST = $fields;
+		if ( SettingsTab::ADD_ACTION === $action ) {
+			SettingsTab::handle_add_path( false );
+		} else {
+			SettingsTab::handle_remove_path( false );
+		}
+	}
+
+	private function as_role( string $role ): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+		delete_transient( 'perfwhlog_path_flash_' . get_current_user_id() );
+	}
+
+	public function test_handler_adds_a_valid_path(): void {
+		$this->as_role( 'administrator' );
+		$this->post( SettingsTab::ADD_ACTION, '/my-callback/' );
+		$this->assertSame( array( '/my-callback/' ), KnownPaths::owner() );
+		$this->assertFalse( get_transient( 'perfwhlog_path_flash_' . get_current_user_id() ) );
+	}
+
+	/**
+	 * The handler refuses, saves nothing and flashes the reason.
+	 *
+	 * @dataProvider handler_refusals
+	 *
+	 * @param string $input The typed value.
+	 */
+	public function test_handler_refusals_store_nothing_and_flash_the_reason( string $input ): void {
+		$this->as_role( 'administrator' );
+		for ( $i = 1; $i <= 19; $i++ ) {
+			KnownPaths::add( "/p$i/" );
+		}
+		KnownPaths::add( '/dup/' );
+		$before = KnownPaths::owner();
+		$this->post( SettingsTab::ADD_ACTION, $input );
+		$this->assertSame( $before, KnownPaths::owner() );
+		$flash = get_transient( 'perfwhlog_path_flash_' . get_current_user_id() );
+		$this->assertNotEmpty( $flash['error'] );
+		$this->assertSame( $input, $flash['value'] );
+	}
+
+	/**
+	 * Inputs the handler refuses.
+	 *
+	 * @return array<string,array<int,string>>
+	 */
+	public function handler_refusals(): array {
+		return array(
+			'url'       => array( 'https://x.test/a/' ),
+			'dots'      => array( '/a/../b/' ),
+			'empty'     => array( '' ),
+			'duplicate' => array( '/dup/' ),
+			'21st'      => array( '/p21/' ),
+		);
+	}
+
+	public function test_handler_refuses_without_nonce_or_capability(): void {
+		$this->as_role( 'shop_manager' );
+		try {
+			$this->post( SettingsTab::ADD_ACTION, '/x/', false );
+			$this->fail( 'Expected a refusal.' );
+		} catch ( \Exception $e ) {
+			$this->assertNotEmpty( $e->getMessage() );
+		}
+		$this->as_role( 'customer' );
+		try {
+			$this->post( SettingsTab::ADD_ACTION, '/x/' );
+			$this->fail( 'Expected a refusal.' );
+		} catch ( WPDieException $e ) {
+			$this->assertNotEmpty( $e->getMessage() );
+		}
+		$this->assertSame( array(), KnownPaths::owner() );
+	}
+
+	public function test_remove_handler_removes_only_the_named_path(): void {
+		$this->as_role( 'administrator' );
+		KnownPaths::add( '/a/' );
+		KnownPaths::add( '/b/' );
+		$this->post( SettingsTab::REMOVE_ACTION, '/a/' );
+		$this->assertSame( array( '/b/' ), KnownPaths::owner() );
 	}
 }

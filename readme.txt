@@ -72,6 +72,7 @@ Yes. Tools > Export Personal Data lists the deliveries whose stored body holds t
 
 = 0.1.0 =
 * In development.
+* Settings: add or remove the incoming paths whose calls are logged (up to 20, exact paths); Copy diagnostics counts them.
 * Privacy: a personal-data exporter and eraser for stored bodies, matched by email address, and suggested privacy-policy text.
 * Log each webhook delivery: host, path, code, duration and result; bodies only for topics switched on.
 * Log WooCommerce's test ping when a webhook is created, as topic "ping".

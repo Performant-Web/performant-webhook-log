@@ -10,6 +10,7 @@ namespace Performant\WebhookLog\Admin;
 use Performant\WebhookLog\Lifecycle\Installer;
 use Performant\WebhookLog\Settings\Settings;
 use Performant\WebhookLog\Store\DeliveryTable;
+use Performant\WebhookLog\Incoming\KnownPaths;
 use Performant\WebhookLog\Store\Retention;
 use WP_REST_Server;
 
@@ -145,6 +146,7 @@ final class Diagnostics {
 				'Retention days'         => (string) Settings::retention_days(),
 				'Topics with bodies on'  => $topics ? implode( ', ', $topics ) : 'none',
 				'Keep data on uninstall' => self::yes_no( Settings::keep_data() ),
+				'Incoming paths watched' => count( KnownPaths::known() ) . ' known, ' . count( KnownPaths::owner() ) . ' added',
 			)
 		);
 	}

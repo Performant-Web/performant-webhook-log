@@ -102,4 +102,19 @@ class SettingsTabTest extends WebhookLabTestCase {
 			$this->assertSame( 30, Settings::retention_days() );
 		}
 	}
+
+	public function test_incoming_paths_section(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		update_option( Settings::INCOMING, array( '/mine/' ) );
+		$html = $this->render();
+		delete_option( Settings::INCOMING );
+
+		$this->assertStringContainsString( 'Always watched', $html );
+		$this->assertStringContainsString( '<code>/wc-api/wc_gateway_paypal/</code>', $html );
+		$this->assertSame( 1, substr_count( $html, 'name="action" value="perfwhlog_remove_path"' ) );
+		$this->assertStringContainsString( 'name="path" id="perfwhlog-new-path"', $html );
+		$this->assertStringContainsString( 'Up to 20 paths. Exact paths only, beginning with /.', $html );
+		$this->assertStringContainsString( 'name="keep_data"', $html );
+		$this->assertStringContainsString( 'name="retention"', $html );
+	}
 }
