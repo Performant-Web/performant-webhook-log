@@ -7,6 +7,7 @@
 
 namespace Performant\WebhookLog\Lifecycle;
 
+use Performant\WebhookLog\Settings\Settings;
 use Performant\WebhookLog\Store\DeliveryTable;
 
 /**
@@ -155,7 +156,7 @@ final class Installer {
 	}
 
 	/**
-	 * Uninstall: the table and the two settings go unless the keep box is ticked; the rest always goes.
+	 * Uninstall: the table (incoming rows with it) and the three settings go unless the keep box is ticked; the rest always goes.
 	 */
 	public static function uninstall(): void {
 		self::for_each_site(
@@ -167,6 +168,7 @@ final class Installer {
 					$wpdb->query( 'DROP TABLE IF EXISTS `' . esc_sql( DeliveryTable::name() ) . '`' );
 					delete_option( 'perfwhlog_bodies' );
 					delete_option( 'perfwhlog_retention_days' );
+					delete_option( Settings::INCOMING );
 				}
 				delete_option( 'perfwhlog_keep_data' );
 				delete_option( 'perfwhlog_dismissed_disabled' );

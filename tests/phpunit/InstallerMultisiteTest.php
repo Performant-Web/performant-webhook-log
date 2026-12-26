@@ -66,6 +66,25 @@ class InstallerMultisiteTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->table_exists( $one ) );
 	}
 
+	public function test_uninstall_removes_the_paths_option_on_every_site(): void {
+		$one = self::factory()->blog->create();
+		$two = self::factory()->blog->create();
+		Installer::activate( true );
+		foreach ( array( $one, $two ) as $id ) {
+			switch_to_blog( $id );
+			update_option( 'perfwhlog_incoming_paths', array( '/hook-' . $id ), true );
+			restore_current_blog();
+		}
+		Installer::uninstall();
+
+		foreach ( array( $one, $two ) as $id ) {
+			switch_to_blog( $id );
+			$found = get_option( 'perfwhlog_incoming_paths' );
+			restore_current_blog();
+			$this->assertFalse( $found, "site $id" );
+		}
+	}
+
 	public function test_a_new_site_gets_its_table_and_event_and_loses_the_table_on_delete() {
 		update_site_option( 'active_sitewide_plugins', array( $this->plugin => time() ) );
 		$id = wp_insert_site(

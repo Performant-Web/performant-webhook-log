@@ -123,6 +123,31 @@ class PrivacyTest extends WP_UnitTestCase {
 		$this->assertTrue( $again['done'] );
 	}
 
+	public function test_incoming_rows_are_never_exported_or_erased(): void {
+		$incoming = array();
+		for ( $i = 0; $i < 2; $i++ ) {
+			$incoming[] = DeliveryTable::insert(
+				array(
+					'created_gmt' => '2026-12-01 10:00:00',
+					'path'        => '/wc-api/a@example.test',
+					'code'        => 200,
+					'direction'   => DeliveryTable::DIRECTION_INCOMING,
+					'method'      => 'POST',
+				)
+			);
+		}
+		$before   = array_map( static fn( $id ) => DeliveryTable::get( $id, DeliveryTable::DIRECTION_INCOMING ), $incoming );
+		$outgoing = $this->row( '{"billing":{"email":"a@example.test"}}' );
+
+		$export = $this->registered( 'wp_privacy_personal_data_exporters' )( 'a@example.test', 1 );
+		$this->assertSame( array( 'perfwhlog-delivery-' . $outgoing ), array_column( $export['data'], 'item_id' ) );
+
+		$this->registered( 'wp_privacy_personal_data_erasers' )( 'a@example.test', 1 );
+		$after = array_map( static fn( $id ) => DeliveryTable::get( $id, DeliveryTable::DIRECTION_INCOMING ), $incoming );
+		$this->assertSame( $before, $after );
+		$this->assertNull( DeliveryTable::get( $outgoing )['request_body'] );
+	}
+
 	public function test_an_unknown_address_finds_nothing(): void {
 		$this->row( '{"email":"ann@example.com"}' );
 		$export = $this->registered( 'wp_privacy_personal_data_exporters' )( 'nobody@example.org', 1 );
@@ -195,5 +220,7 @@ class PrivacyTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '30 days', $text );
 		$this->assertStringContainsString( '10,000', $text );
 		$this->assertStringContainsString( 'off by default', $text );
+		$this->assertStringContainsString( 'On calls this site receives at the paths it watches', $text );
+		$this->assertStringContainsString( "On calls this site receives at the paths it watches, it records the time, the method, the path, the response code and how long it took; it never stores the caller's address, headers or message.", Registration::policy_text() );
 	}
 }

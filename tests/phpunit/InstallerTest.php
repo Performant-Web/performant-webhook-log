@@ -18,7 +18,7 @@ class InstallerTest extends WP_UnitTestCase {
 
 	private const COLUMNS = array( 'id', 'created_gmt', 'webhook_id', 'webhook_name', 'topic', 'resource_id', 'host', 'path', 'code', 'duration_ms', 'result', 'error', 'resend_of', 'headers', 'request_body', 'response_body', 'direction', 'method' );
 
-	private const OPTIONS = array( 'perfwhlog_db_version', 'perfwhlog_keep_data', 'perfwhlog_dismissed_disabled', 'perfwhlog_bodies', 'perfwhlog_retention_days' );
+	private const OPTIONS = array( 'perfwhlog_db_version', 'perfwhlog_keep_data', 'perfwhlog_dismissed_disabled', 'perfwhlog_bodies', 'perfwhlog_retention_days', 'perfwhlog_incoming_paths' );
 
 	public function set_up() {
 		parent::set_up();
@@ -173,8 +173,44 @@ class InstallerTest extends WP_UnitTestCase {
 		Installer::uninstall();
 
 		$this->assertTrue( $this->table_exists() );
-		$this->assertSame( array( 'perfwhlog_bodies', 'perfwhlog_retention_days' ), $this->existing_options() );
+		$this->assertSame( array( 'perfwhlog_bodies', 'perfwhlog_retention_days', 'perfwhlog_incoming_paths' ), $this->existing_options() );
 		$this->assertFalse( wp_next_scheduled( Installer::CLEANUP ) );
+	}
+
+	/** One row of each direction, so uninstall is seen to treat incoming rows as the table's. */
+	private function seed_rows(): void {
+		foreach ( array( DeliveryTable::DIRECTION_OUTGOING, DeliveryTable::DIRECTION_INCOMING, DeliveryTable::DIRECTION_INCOMING ) as $direction ) {
+			DeliveryTable::insert(
+				array(
+					'created_gmt' => '2026-12-01 10:00:00',
+					'path'        => '/wc-api/wc_gateway_paypal',
+					'code'        => 200,
+					'direction'   => $direction,
+				)
+			);
+		}
+	}
+
+	public function test_uninstall_drops_incoming_rows_and_the_paths_option(): void {
+		Installer::activate( false );
+		$this->seed_rows();
+		update_option( 'perfwhlog_incoming_paths', array( '/my-hook' ), true );
+		Installer::uninstall();
+
+		$this->assertFalse( $this->table_exists() );
+		$this->assertFalse( get_option( 'perfwhlog_incoming_paths' ) );
+	}
+
+	public function test_uninstall_with_keep_leaves_incoming_rows_and_the_paths_option(): void {
+		Installer::activate( false );
+		$this->seed_rows();
+		update_option( 'perfwhlog_incoming_paths', array( '/my-hook' ), true );
+		update_option( 'perfwhlog_keep_data', '1' );
+		Installer::uninstall();
+
+		$this->assertTrue( $this->table_exists() );
+		$this->assertSame( 2, DeliveryTable::count_incoming() );
+		$this->assertSame( array( '/my-hook' ), get_option( 'perfwhlog_incoming_paths' ) );
 	}
 
 	public function test_v01_table_upgrades_to_v02_and_keeps_its_rows(): void {
