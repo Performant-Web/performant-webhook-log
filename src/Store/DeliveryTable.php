@@ -170,6 +170,23 @@ final class DeliveryTable {
 	}
 
 	/**
+	 * The newest "Disabled" rows, newest first (list columns only), each with `last_code`: the response code of
+	 * its webhook's newest failed delivery (null: no answer). One query, so the Log tab stays at SPEC §10's budget.
+	 *
+	 * @param int $limit How many at most.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function latest_disabled( int $limit = 20 ): array {
+		global $wpdb;
+		$rows = self::quietly(
+			static function () use ( $wpdb, $limit ) {
+				return $wpdb->get_results( $wpdb->prepare( 'SELECT d.id, d.webhook_id, d.webhook_name, d.error, ( SELECT f.code FROM ' . self::name() . ' f WHERE f.webhook_id = d.webhook_id AND f.result = %d ORDER BY f.id DESC LIMIT 1 ) AS last_code FROM ' . self::name() . ' d WHERE d.result = %d ORDER BY d.id DESC LIMIT %d', self::RESULT_FAILED, self::RESULT_DISABLED, max( 1, $limit ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Our own table name.
+			}
+		);
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
 	 * All rows.
 	 */
 	public static function count(): int {
