@@ -7,7 +7,7 @@
 | Slug | `performant-webhook-log` (free on WordPress.org when checked 2026-12-25: the plugin URL redirects to search; recheck before submission) |
 | Status | approved 2026-12-25 |
 | Category | site-health-performance (WooCommerce first) |
-| Last updated | 2026-12-25 |
+| Last updated | 2026-12-26 (v0.2 added) |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`); WooCommerce: the floor in that file |
 | Research | factory `research/performant-webhook-log.md` (figures of 2026-12-25) |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -60,6 +60,8 @@ Figures from the WordPress.org API, 2026-12-25. None of these is a log you open 
 | View one entry | v0.1 | F3 |
 | Resend | v0.1, outgoing, one at a time | F7 |
 | Logging of any other plugin's outgoing requests | not doing: the Outbound Request Log tab of Circuit Breaker sees requests at host level | §7 |
+| Log of incoming REST calls: choose which paths | **v0.2**: owner-added paths beside the known list | F12 |
+| Filter and view one incoming call | **v0.2** | F11 |
 
 ## 5. Search keywords
 
@@ -103,6 +105,19 @@ On top of STANDARDS.md §1.
 **Not doing (v1), and why:** any claim to see all incoming calls (no standard hook exists, so a log would mislead); other plugins' webhooks (heuristic, not nameable); editing a webhook (WooCommerce's screen does that); bulk resend (a duplicate-order risk at scale); AI features (STANDARDS N5).
 
 **v0.2, to be specced separately:** incoming calls to a short list of known callback paths (WooCommerce's REST routes and `wc-api` callbacks) plus paths the owner adds, wrapped so a log failure never changes the response, always labelled "known paths only".
+
+### v0.2 scope (written 2026-12-26)
+
+Built from the lines above that say later or v0.2. Anything that would send data off the site, add a dependency, store new personal data, delete or migrate data, change uninstall or move a feature between free and Pro is not here; it is raised in the pull request for the maintainers.
+
+| Capability | In v0.2 |
+| --- | --- |
+| Log of incoming calls to a short list of known callback paths (WooCommerce's REST routes and `wc-api` callbacks): time, method, path, response code, duration, result. No bodies, no headers, no query string, no client address | **v0.2**, F10 |
+| An "Incoming" tab: list, filters (path, result, date), one-call view, delete, always labelled "known paths only" | **v0.2**, F11 |
+| Paths the owner adds, in Settings, with a cap of 20 | **v0.2**, F12 |
+| Retention, the row cap and the nightly clean-up cover incoming rows; incoming rows go first when the cap is reached | **v0.2**, F13 |
+| Bodies of incoming calls | no, not in v0.2 (new personal data; raised for the maintainers) |
+| Resend of an incoming call | no (it was never ours to send, Must never 4 and 5) |
 
 ## 8. User flows and acceptance criteria
 
@@ -162,6 +177,37 @@ On top of STANDARDS.md §1.
 9. **F9. Uninstall.**
    - [ ] Given "Keep the log and settings when the plugin is deleted" unticked, when the plugin is deleted, then the table, options and scheduled events are removed; ticked, they stay. Deactivating removes nothing.
 
+### v0.2 flows
+
+10. **F10. Capture an incoming call on a known path (v0.2):** a request reaches a known path → one row is written after the response is decided.
+   - [ ] Given a request to a known path that answers 200, then one row exists with direction "incoming", the method, the path, code 200, a duration in ms and result "Answered (200)".
+   - [ ] Given the request answers 401 or 500, then the row's result is "Failed (<code>)" and it carries a cause and fix from `Diagnosis\CauseMap` (F3).
+   - [ ] Given the request is `/path?key=abc` with an `Authorization` header and a body, then only the path is stored; the query string, every header, the body and the client address are not (Must never 1 to 3).
+   - [ ] Given a request to a path that is neither known nor owner-added, then nothing is written and no work beyond the path check is done.
+   - [ ] Given logging throws, then the response the caller gets is unchanged and no PHP error shows (Must never 7).
+   - [ ] Given a front-end page that is not a known path, then +0 queries and 0 bytes of our code (Must never 6).
+
+11. **F11. Read incoming calls (v0.2):** WooCommerce → Webhook Log → Incoming.
+   - [ ] Given 30 incoming rows, 3 failed, then 25 show newest first, "3 failed in the last 24 hours" shows above them, and the tab says "Known paths only: calls to other paths are not logged".
+   - [ ] Given a filter path and "Failed", then only those rows show and the filter is in the URL.
+   - [ ] Given no rows, then the tab says which paths are watched, that nothing has arrived yet, and links to Settings.
+   - [ ] Given a click on a row, then the view shows time, method, path, code, duration, and cause and fix; it says "Not stored: bodies and headers of incoming calls are never kept".
+   - [ ] Given a user without `manage_woocommerce`, then the tab and its routes answer 403; given WooCommerce is not active, then the screen says so (as F2).
+   - [ ] Given the owner deletes one row, then it is removed after a nonce check; the rest stay.
+
+12. **F12. Add a path to watch (v0.2):** Settings tab, "Incoming paths".
+   - [ ] Given the Settings tab, then the known paths are listed read-only and an input adds one more.
+   - [ ] Given `/my-callback/`, then it is stored as a path beginning with `/`, with no query string or host, and calls to it are logged from then on.
+   - [ ] Given a full URL, a path with `..`, an empty value, a path already listed, or a 21st path, then it is refused with a plain reason and nothing is saved.
+   - [ ] Given the owner removes a path, then new calls to it are not logged; existing rows stay until retention.
+   - [ ] Given a user without `manage_woocommerce` or without a nonce, then the change is refused with 403.
+
+13. **F13. Retention and cap for incoming rows (v0.2).**
+   - [ ] Given retention 30 days, when the nightly clean-up runs, then incoming rows older than 30 days are deleted with the outgoing rows (F6).
+   - [ ] Given 10,001 rows of both kinds, then the oldest incoming row is deleted first; outgoing rows are deleted only when no incoming row is left; the total never stays above 10,000.
+   - [ ] Given a busy site with 50,000 incoming calls in a day, then the table never exceeds the cap and outgoing rows stay.
+   - [ ] Given the plugin is deleted with "keep" unticked, then incoming rows go with the table and the path option goes with the options (F9, unchanged).
+
 ## 9. Design
 
 **Components** (thin plugin, fat core: C6 event log, C13 privacy helpers and C5 job runner come from the core and are not listed):
@@ -184,6 +230,10 @@ On top of STANDARDS.md §1.
 | 14 | `Rest\Routes` | List, view, delete and resend routes | DeliveryTable, Resender |
 | 15 | `Cli\Command` | `wp performant-webhook-log list`, `purge` | DeliveryTable, Retention |
 | 16 | `Lifecycle\Installer` | Creates and upgrades the table; uninstall | DeliveryTable |
+| 17 | `Incoming\KnownPaths` (v0.2) | Holds the known list and the owner's paths; answers "is this path watched?" with one cheap check and no query | Settings |
+| 18 | `Incoming\CallListener` (v0.2) | Wraps a watched request, reads the response code and the time, writes a row; never changes the response, never throws | KnownPaths, Redactor, DeliveryTable |
+| 19 | `Admin\IncomingTab` (v0.2) | The Incoming list, its filters and the one-call view | DeliveryTable, CauseMap |
+| 20 | `Rest\IncomingRoutes` (v0.2) | Incoming list, view, delete and paths routes | DeliveryTable, KnownPaths |
 
 **Data.** Table `{prefix}perfwhlog_deliveries`:
 
@@ -205,6 +255,10 @@ On top of STANDARDS.md §1.
 | `request_body`, `response_body` | mediumtext, null unless bodies are on; each cut to 8 KB |
 
 The 8 KB cap is a starting point from the research; it is measured against real WooCommerce payloads before release (§15, 4). The 10,000-row cap and 30-day retention mirror the Email Log's (its SPEC §9). A row without bodies is a few hundred bytes (to be measured).
+
+**v0.2 data.** Same table; the upgrade (§14) adds two columns with `dbDelta` and changes no existing row: `direction` (tinyint, default 0 = outgoing, 1 = incoming; indexed with `created_gmt`) and `method` (varchar(10), null for outgoing). An incoming row uses `path`, `code`, `duration_ms`, `result` (delivered = answered) and `error`; `webhook_id` is 0, `host` is empty, `headers` and both bodies are null. New option `perfwhlog_incoming_paths` (list of up to 20 paths, empty by default), removed on uninstall like the other options (F9).
+
+**v0.2 hooks and REST.** The way to watch a path without changing its response is an open question (§15, 7); no standard hook exists for all incoming calls (§7). Routes, all `manage_woocommerce` and a REST nonce: `GET /incoming`, `GET /incoming/<id>`, `DELETE /incoming/<id>`, `GET /incoming/paths`, `PUT /incoming/paths`. Filter `perfwhlog_known_paths` lets a developer add paths (it can only add, and each value is cleaned as in F12).
 
 | Setting / stored data | Where stored | Default | Removed on uninstall? |
 | --- | --- | --- | --- |
@@ -234,6 +288,8 @@ Masking rules (Redactor), in order: email-like strings → `[email]`; any run of
 | `src/Privacy/*` | F8 | administrator |
 | `src/Admin/*`, `src/Settings/*`, `src/Rest/*` | F2, F3, F4, F5, F7 | shop_manager, administrator, customer (refused) |
 | `src/Cli/*` | F6 | administrator |
+| `src/Incoming/*` (v0.2) | F10, F12, F13 | shop_manager, administrator |
+| `src/Admin/IncomingTab.php`, `src/Rest/IncomingRoutes.php` (v0.2) | F11, F12 | shop_manager, administrator, customer (refused) |
 
 ## 10. Performance budget
 
@@ -243,6 +299,8 @@ Masking rules (Redactor), in order: email-like strings → `[email]`; any run of
 | A webhook delivery (already a background job in Action Scheduler) | at most 1 insert query and 2 ms of our code; with bodies on, at most 1 insert and 5 ms for an 8 KB body (figures are starting points to confirm) | a test on `woocommerce_webhook_delivery` |
 | Our log screen | at most 6 queries and 300 ms on 10,000 rows | PHPUnit and the nightly fixture |
 | Clean-up | 500 rows per batch, 20 seconds per batch | a test with 10,000 rows |
+| A request to a watched path (v0.2) | at most 1 insert query and 2 ms of our code; a request to any other path: 0 queries and one in-memory path check (figures are starting points to confirm) | a test on a watched and an unwatched path |
+| Incoming tab (v0.2) | at most 6 queries and 300 ms on 10,000 rows | PHPUnit and the nightly fixture |
 
 ## 11. Compatibility
 
@@ -274,8 +332,17 @@ Masking rules (Redactor), in order: email-like strings → `[email]`; any run of
 | F8 | PHPUnit `privacy` | exporter, eraser, policy text |
 | F9 | PHPUnit `uninstall` | removed or kept per box |
 | Nightly | CI `woocommerce-latest` | capture and resend pass against the newest WooCommerce |
+| F10 (v0.2) | PHPUnit `incoming-capture` | 200, 401, 500; query string, headers, body and address not stored; unwatched path writes nothing |
+| F10, Must never 7 (v0.2) | PHPUnit `incoming-swallow-errors` | a thrown error in logging leaves the response unchanged |
+| F10, Must never 6 (v0.2) | PHPUnit `incoming-zero-queries` | +0 queries on a page that is not a watched path |
+| F11 (v0.2) | Playwright `incoming-list` | tab, filters, empty, detail, delete and no-permission states |
+| F12 (v0.2) | PHPUnit `incoming-paths` | valid path saved; URL, `..`, duplicate, empty and 21st refused; nonce and capability |
+| F13 (v0.2) | PHPUnit `incoming-retention` | incoming rows go first at the cap; outgoing rows survive a flood; age clean-up |
+| F9 (v0.2) | PHPUnit `uninstall` | the path option and incoming rows are removed or kept per box |
 
 Edge cases: a webhook with no delivery URL; a delivery URL that is an IP or has a port; a very large body; a body that is not JSON; a response that is not text; a webhook deleted after logging; a site with one very busy webhook; multisite; WooCommerce deactivated while rows exist (the screen says so; nothing is deleted).
+
+v0.2 edge cases: a watched path that answers with a redirect; a request with a very long path (cut to 255); a path with encoded characters; a request that never finishes.
 
 ## 13. Privacy, security and outside connections
 
@@ -296,6 +363,9 @@ Install creates the table and schedules the clean-up; nothing else. Upgrade runs
 4. Body cap (8 KB) and the per-write time and size figures in §9 and §10: the developer measures on real WooCommerce payloads before release.
 5. Whether WooCommerce's `WC_Webhook::deliver()` can be re-run for one stored resource id and what the current hook arguments are (the research expects `$http_args, $response, $duration, $arg, $webhook_id`). The developer tests this first, in the first milestone, against the floor and the newest WooCommerce; if resend through core's delivery does not work, resend moves to a later version and F7 is cut. **Settled 2026-12-25:** `ResendTest` re-runs `deliver()` for a stored resource id on the dev stack (WooCommerce 11.4.1) and the payload carries the resource's current data; the hook arguments are `$http_args, $response, $duration, $arg, $webhook_id`.
 6. Whether core emails the owner when it disables a webhook (not verified): the developer checks; it does not change this spec.
+7. (v0.2) Which hook lets us read the response code of a request to a known path without changing the response, for REST routes and for `wc-api` callbacks. The developer tests this first in the v0.2 milestone; if one of the two cannot be done safely, that kind of path is left out and §7 says so.
+8. (v0.2) The exact list of known paths. SPEC.md says only "WooCommerce's REST routes and `wc-api` callbacks"; the developer lists them from the newest WooCommerce and records the list here.
+9. (v0.2) Whether a path pattern (a prefix) is wanted besides exact paths. v0.2 takes exact paths only; the maintainers decide after use.
 
 ## 16. Sources
 
