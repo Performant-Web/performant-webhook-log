@@ -111,6 +111,21 @@ class ResendTest extends WebhookLabTestCase {
 		$this->assertSame( array(), perfwhlog_lab_requests() );
 	}
 
+	/** A webhook deleted after logging: its row offers no resend, and nothing is sent (SPEC F3, F7). */
+	public function test_deleted_webhook_is_refused_and_sends_nothing(): void {
+		list( $webhook, , $row_id ) = $this->delivered( 'https://ok.lab.test/hook' );
+		$webhook->delete( true );
+		perfwhlog_lab_reset();
+
+		$result = Resender::resend( $row_id );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'perfwhlog_webhook_deleted', $result->get_error_code() );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+		$this->assertSame( array(), perfwhlog_lab_requests() );
+		$this->assertCount( 1, DeliveryTable::query( array() )['rows'] );
+	}
+
 	/** A `deleted` event whose resource is gone is sent with only the id. */
 	public function test_deleted_event_sends_the_id_only(): void {
 		$webhook = perfwhlog_lab_webhook( 'order.deleted', 'https://ok.lab.test/hook' );
@@ -133,7 +148,7 @@ class ResendTest extends WebhookLabTestCase {
 	/** An ordinary delivery after a resend is not marked, and the plugin's hooks alone send nothing. */
 	public function test_static_is_reset_and_hooks_alone_send_nothing(): void {
 		list( $webhook, $order, $row_id ) = $this->delivered( 'https://ok.lab.test/hook' );
-		$this->assertSame( array(), array_filter( array( DeliveryTable::get( $row_id )['resend_of'] ) ) );
+		$this->assertEmpty( DeliveryTable::get( $row_id )['resend_of'] );
 		Resender::resend( $row_id );
 		$this->assertNull( DeliveryListener::$resend_of );
 
