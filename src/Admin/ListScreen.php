@@ -91,12 +91,28 @@ final class ListScreen {
 	 */
 	public static function render( ?bool $woocommerce = null ): void {
 		echo '<div class="wrap"><h1>' . esc_html__( 'Webhook Log', 'performant-webhook-log' ) . '</h1>';
-		$settings = 'settings' === sanitize_key( wp_unslash( $_GET['tab'] ?? '' ) );
-		echo '<nav class="nav-tab-wrapper"><a class="nav-tab' . ( $settings ? '' : ' nav-tab-active' ) . '" href="' . esc_url( self::url() ) . '">' . esc_html__( 'Log', 'performant-webhook-log' ) . '</a>'
-			. '<a class="nav-tab' . ( $settings ? ' nav-tab-active' : '' ) . '" href="' . esc_url( SettingsTab::url() ) . '">' . esc_html__( 'Settings', 'performant-webhook-log' ) . '</a></nav>';
+		$tab      = sanitize_key( wp_unslash( $_GET['tab'] ?? '' ) );
+		$settings = 'settings' === $tab;
+		$incoming = 'incoming' === $tab;
+		$tabs     = array(
+			array( __( 'Log', 'performant-webhook-log' ), self::url(), ! $settings && ! $incoming ),
+			array( __( 'Incoming', 'performant-webhook-log' ), IncomingTab::url(), $incoming ),
+			array( __( 'Settings', 'performant-webhook-log' ), SettingsTab::url(), $settings ),
+		);
+		echo '<nav class="nav-tab-wrapper">';
+		foreach ( $tabs as $item ) {
+			echo '<a class="nav-tab' . ( $item[2] ? ' nav-tab-active' : '' ) . '" href="' . esc_url( $item[1] ) . '">' . esc_html( $item[0] ) . '</a>';
+		}
+		echo '</nav>';
 
 		if ( ! ( $woocommerce ?? self::woocommerce_active() ) ) {
 			echo '<p>' . esc_html__( 'WooCommerce is not active, so no webhooks are being sent or logged. The log is kept and nothing is deleted.', 'performant-webhook-log' ) . '</p></div>';
+			return;
+		}
+
+		if ( $incoming ) {
+			IncomingTab::render();
+			echo '</div>';
 			return;
 		}
 
