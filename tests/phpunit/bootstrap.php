@@ -47,6 +47,11 @@ tests_add_filter(
 
 require $perfwhlog_tests_dir . '/includes/bootstrap.php';
 
+// WP-CLI's output API for the command's tests, when the suite runs outside WP-CLI.
+if ( ! class_exists( 'WP_CLI' ) ) {
+	require_once __DIR__ . '/../stubs/wp-cli.php';
+}
+
 // The webhook lab and its test case (SPEC §12); the config constants exist by now.
 require_once dirname( __DIR__ ) . '/lab/webhook-lab.php';
 require_once __DIR__ . '/WebhookLabTestCase.php';
