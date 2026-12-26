@@ -20,6 +20,10 @@ const REST: string[] = [
 	`${ NAMESPACE }/deliveries/(?P<id>\\d+)`,
 	`${ NAMESPACE }/bodies`,
 	`${ NAMESPACE }/deliveries/(?P<id>\\d+)/resend`,
+	// Rest\IncomingRoutes (SPEC §9 component 20).
+	`${ NAMESPACE }/incoming`,
+	`${ NAMESPACE }/incoming/(?P<id>\\d+)`,
+	`${ NAMESPACE }/incoming/paths`,
 	`${ NAMESPACE }/diagnostics`,
 ];
 const AJAX: string[] = [];
@@ -30,7 +34,7 @@ const SEED = 'wp eval-file wp-content/plugins/performant-webhook-log/tests/e2e/f
 const SUBSCRIBER_PASSWORD = 'subscriber-pass-1';
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };
-type Call = { method: 'GET' | 'POST' | 'DELETE'; path: string };
+type Call = { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string };
 
 /** Every route of ours that answers someone (the namespace index is WordPress's own and public). */
 function calls( rowId: string ): Call[] {
@@ -40,6 +44,11 @@ function calls( rowId: string ): Call[] {
 		{ method: 'DELETE', path: `/deliveries/${ rowId }` },
 		{ method: 'DELETE', path: '/bodies' },
 		{ method: 'POST', path: `/deliveries/${ rowId }/resend` },
+		{ method: 'GET', path: '/incoming' },
+		{ method: 'GET', path: `/incoming/${ rowId }` },
+		{ method: 'DELETE', path: `/incoming/${ rowId }` },
+		{ method: 'GET', path: '/incoming/paths' },
+		{ method: 'PUT', path: '/incoming/paths' },
 		{ method: 'GET', path: '/diagnostics' },
 	];
 }

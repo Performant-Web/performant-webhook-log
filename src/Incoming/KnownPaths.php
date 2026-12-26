@@ -26,7 +26,7 @@ final class KnownPaths {
 	private const MAX_LENGTH = 255;
 
 	/** Most paths the owner can add. */
-	private const MAX_PATHS = 20;
+	public const MAX_PATHS = 20;
 
 	/**
 	 * Known paths plus any added through the `perfwhlog_known_paths` filter. The filter can only add.

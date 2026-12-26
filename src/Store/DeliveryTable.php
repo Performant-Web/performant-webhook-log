@@ -124,7 +124,8 @@ final class DeliveryTable {
 	/**
 	 * One page of rows, newest first, and the total that match.
 	 *
-	 * Args: webhook_id, result (delivered|failed|disabled), from and to (Y-m-d, site timezone, inclusive), search, page.
+	 * Args: webhook_id, result (delivered|failed|disabled), from and to (Y-m-d, site timezone, inclusive), search, page,
+	 * path (exact match) and direction (DIRECTION_OUTGOING by default; incoming needs the v0.2 upgrade, else no rows).
 	 *
 	 * @param array<string,mixed> $args The filters.
 	 * @return array{rows: array<int,array<string,mixed>>, total: int}
@@ -135,10 +136,11 @@ final class DeliveryTable {
 		$table = self::name();
 
 		list( $where, $values ) = self::where( $args );
+		$columns                = self::LIST_COLUMNS . ( self::DIRECTION_INCOMING === (int) ( $args['direction'] ?? 0 ) ? ', method' : '' );
 
 		$rows  = self::quietly(
-			static function () use ( $wpdb, $table, $where, $values, $page ) {
-				$sql = 'SELECT ' . self::LIST_COLUMNS . " FROM {$table} WHERE {$where} ORDER BY created_gmt DESC, id DESC LIMIT %d OFFSET %d";
+			static function () use ( $wpdb, $table, $where, $values, $page, $columns ) {
+				$sql = 'SELECT ' . $columns . " FROM {$table} WHERE {$where} ORDER BY created_gmt DESC, id DESC LIMIT %d OFFSET %d";
 				return $wpdb->get_results(
 					$wpdb->prepare( $sql, array_merge( $values, array( self::PER_PAGE, ( $page - 1 ) * self::PER_PAGE ) ) ),
 					ARRAY_A
@@ -161,13 +163,17 @@ final class DeliveryTable {
 	/**
 	 * Failed deliveries since a time.
 	 *
-	 * @param string $gmt A GMT datetime, Y-m-d H:i:s.
+	 * @param string $gmt       A GMT datetime, Y-m-d H:i:s.
+	 * @param int    $direction DIRECTION_OUTGOING (default) or DIRECTION_INCOMING.
 	 */
-	public static function failed_since( string $gmt ): int {
+	public static function failed_since( string $gmt, int $direction = self::DIRECTION_OUTGOING ): int {
 		global $wpdb;
+		if ( self::DIRECTION_INCOMING === $direction && ! self::has_direction() ) {
+			return 0;
+		}
 		return (int) self::quietly(
-			static function () use ( $wpdb, $gmt ) {
-				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::name() . ' WHERE result = %d AND created_gmt >= %s' . self::direction_sql( self::DIRECTION_OUTGOING ), self::RESULT_FAILED, $gmt ) );
+			static function () use ( $wpdb, $gmt, $direction ) {
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::name() . ' WHERE result = %d AND created_gmt >= %s' . self::direction_sql( $direction ), self::RESULT_FAILED, $gmt ) );
 			}
 		);
 	}
@@ -229,16 +235,20 @@ final class DeliveryTable {
 	}
 
 	/**
-	 * Delete one outgoing row.
+	 * Delete one row of a direction.
 	 *
-	 * @param int $id The row id.
+	 * @param int $id        The row id.
+	 * @param int $direction DIRECTION_OUTGOING (default) or DIRECTION_INCOMING.
 	 * @return bool True when a row was deleted.
 	 */
-	public static function delete( int $id ): bool {
+	public static function delete( int $id, int $direction = self::DIRECTION_OUTGOING ): bool {
 		global $wpdb;
+		if ( self::DIRECTION_INCOMING === $direction && ! self::has_direction() ) {
+			return false;
+		}
 		return 1 === (int) self::quietly(
-			static function () use ( $wpdb, $id ) {
-				return $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::name() . ' WHERE id = %d' . self::direction_sql( self::DIRECTION_OUTGOING ), $id ) );
+			static function () use ( $wpdb, $id, $direction ) {
+				return $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::name() . ' WHERE id = %d' . self::direction_sql( $direction ), $id ) );
 			}
 		);
 	}
@@ -426,7 +436,13 @@ final class DeliveryTable {
 
 		if ( self::has_direction() ) {
 			$clauses[] = 'direction = %d';
-			$values[]  = self::DIRECTION_OUTGOING;
+			$values[]  = self::DIRECTION_INCOMING === (int) ( $args['direction'] ?? 0 ) ? self::DIRECTION_INCOMING : self::DIRECTION_OUTGOING;
+		} elseif ( self::DIRECTION_INCOMING === (int) ( $args['direction'] ?? 0 ) ) {
+			$clauses[] = '1 = 0';
+		}
+		if ( isset( $args['path'] ) && is_string( $args['path'] ) && '' !== $args['path'] ) {
+			$clauses[] = 'path = %s';
+			$values[]  = $args['path'];
 		}
 		if ( ! empty( $args['webhook_id'] ) ) {
 			$clauses[] = 'webhook_id = %d';
