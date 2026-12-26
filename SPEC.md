@@ -97,7 +97,7 @@ On top of STANDARDS.md §1.
 | Retention (30 days default) and row cap (10,000) | yes |
 | Privacy exporter, eraser and policy text (CORE C13) | yes |
 | Incoming webhooks | no: v0.2. Smallest version first (§15, 3) |
-| Delivery by other plugins (`http_api_debug` heuristics) | no |
+| Delivery by other plugins (`http_api_debug` heuristics) | no. `http_api_debug` is used only to log WooCommerce's own ping (§9) |
 | Email or chat alerts | no |
 
 **Not doing (v1), and why:** any claim to see all incoming calls (no standard hook exists, so a log would mislead); other plugins' webhooks (heuristic, not nameable); editing a webhook (WooCommerce's screen does that); bulk resend (a duplicate-order risk at scale); AI features (STANDARDS N5).
@@ -168,7 +168,7 @@ On top of STANDARDS.md §1.
 
 | # | Component | Job | Depends on |
 | --- | --- | --- | --- |
-| 1 | `Capture\DeliveryListener` | Hooks `woocommerce_webhook_delivery`, builds a row, never throws | Redactor, Store |
+| 1 | `Capture\DeliveryListener` | Hooks `woocommerce_webhook_delivery`; logs WooCommerce's ping (topic `ping`) from `woocommerce_webhook_http_args` and `http_api_debug`, for that one pending ping only; builds a row, never throws | Redactor, Store |
 | 2 | `Capture\DisabledListener` | Hooks `woocommerce_webhook_disabled_due_delivery_failures`, writes a "Disabled" row | Store |
 | 3 | `Capture\UrlCleaner` | Reduces a URL to scheme, host and path | none |
 | 4 | `Capture\Redactor` | Truncates and masks a body; drops non-allow-listed headers | none |
@@ -218,7 +218,7 @@ The 8 KB cap is a starting point from the research; it is measured against real 
 
 Masking rules (Redactor), in order: email-like strings → `[email]`; any run of 13 to 19 digits (with spaces or dashes) → `[number]`; any string of 32 or more letters, digits, `-`, `_` or `.` with no spaces → `[token]`; values of keys named `password`, `secret`, `token`, `key`, `authorization`, `card` or `cvv`, at any depth of a JSON body, → `[hidden]`. Masking is best-effort and the settings screen says so; it does not make a body free of personal data (names and addresses remain).
 
-**Hooks and REST.** Listens to `woocommerce_webhook_delivery` and `woocommerce_webhook_disabled_due_delivery_failures`. Filter `perfwhlog_redact` (a developer may add masking) and action `perfwhlog_row_written`. Routes under `performant-webhook-log/v1`, all `manage_woocommerce` and a REST nonce: `GET /deliveries`, `GET /deliveries/<id>`, `DELETE /deliveries/<id>`, `POST /deliveries/<id>/resend`, `DELETE /bodies`.
+**Hooks and REST.** Listens to `woocommerce_webhook_delivery`, `woocommerce_webhook_disabled_due_delivery_failures`, and for the ping `woocommerce_webhook_http_args` (a filter that returns its arguments unchanged) and `http_api_debug`. The ping's row matches a request to the webhook's delivery URL with the body `webhook_id=<id>`, and stores no body. Filter `perfwhlog_redact` (a developer may add masking) and action `perfwhlog_row_written`. Routes under `performant-webhook-log/v1`, all `manage_woocommerce` and a REST nonce: `GET /deliveries`, `GET /deliveries/<id>`, `DELETE /deliveries/<id>`, `POST /deliveries/<id>/resend`, `DELETE /bodies`.
 
 **Admin UI.** One submenu, WooCommerce → Webhook Log, with two tabs: Log and Settings. Native tables, WordPress components, no branding. Empty, loading and error states as in F2; a REST failure shows the error text and a retry.
 
