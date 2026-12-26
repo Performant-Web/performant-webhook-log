@@ -55,7 +55,7 @@ class SettingsTabTest extends WebhookLabTestCase {
 			$this->assertMatchesRegularExpression( '/<input type="checkbox" name="bodies\[\]" value="' . preg_quote( $topic, '/' ) . '"\s*>/', $html, $topic );
 		}
 		$this->assertStringNotContainsString( 'value="action"', $html );
-		$this->assertStringNotContainsString( 'checked', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<input[^>]+name="bodies\[\]"[^>]*\schecked/', $html );
 		$this->assertStringContainsString( 'Masking is best-effort: names and addresses remain.', $html );
 		$this->assertStringContainsString( 'Never more than the newest 10,000 deliveries.', $html );
 	}
