@@ -266,4 +266,14 @@ class RestRoutesTest extends WebhookLabTestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( array(), $response->get_data()['rows'] );
 	}
+
+	/** An incoming row answers like an unknown id, and stays. */
+	public function test_incoming_row_is_not_found_and_kept(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$id = $this->row( array( 'direction' => DeliveryTable::DIRECTION_INCOMING ) );
+
+		$this->assertSame( 404, $this->call( 'GET', "/deliveries/$id" )->get_status() );
+		$this->assertSame( 404, $this->call( 'DELETE', "/deliveries/$id" )->get_status() );
+		$this->assertNotNull( DeliveryTable::get( $id, DeliveryTable::DIRECTION_INCOMING ) );
+	}
 }

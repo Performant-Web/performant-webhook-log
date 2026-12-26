@@ -14,7 +14,7 @@ use Performant\WebhookLog\Store\DeliveryTable;
  */
 final class Installer {
 
-	public const DB_VERSION = '1';
+	public const DB_VERSION = '2';
 	public const CLEANUP    = 'perfwhlog_cleanup';
 
 	private const NOT_CREATED = ' The deliveries table could not be created.';
@@ -78,8 +78,28 @@ final class Installer {
 			return $error . self::NOT_CREATED;
 		}
 
+		// A column dbDelta left out keeps the stored version back, so the next admin request tries again.
+		if ( ! self::has_columns() ) {
+			return $error . ' The deliveries table is missing a column.';
+		}
+
 		update_option( 'perfwhlog_db_version', self::DB_VERSION, true );
 		return null;
+	}
+
+	/**
+	 * Whether the v0.2 columns are there.
+	 */
+	private static function has_columns(): bool {
+		global $wpdb;
+		foreach ( array( 'direction', 'method' ) as $column ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Checking our own table.
+			$found = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM `' . esc_sql( DeliveryTable::name() ) . '` LIKE %s', $column ) );
+			if ( null === $found ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -235,10 +255,13 @@ final class Installer {
   headers text NULL,
   request_body mediumtext NULL,
   response_body mediumtext NULL,
+  direction tinyint(3) unsigned NOT NULL DEFAULT 0,
+  method varchar(10) NULL DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY created_gmt (created_gmt),
   KEY webhook_created (webhook_id,created_gmt),
-  KEY topic (topic)
+  KEY topic (topic),
+  KEY direction_created (direction,created_gmt)
 ) {$charset};";
 	}
 }

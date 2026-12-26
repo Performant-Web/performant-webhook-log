@@ -127,7 +127,10 @@ class DisabledNoticeTest extends WebhookLabTestCase {
 		$wpdb->query( "INSERT INTO {$table} (created_gmt, webhook_id, webhook_name, topic, host, path, code, duration_ms, result, error) SELECT created_gmt, webhook_id, webhook_name, topic, host, path, 500, 1, 2, '' FROM {$table} a JOIN (SELECT 1 n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10) b LIMIT 100" ); // phpcs:ignore WordPress.DB
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$_GET['page'] = ListScreen::SLUG;
-		$before       = $wpdb->num_queries;
+		// A real install has the autoloaded version option, which the readers consult without a query.
+		add_option( 'perfwhlog_db_version', \Performant\WebhookLog\Lifecycle\Installer::DB_VERSION, '', true );
+		get_option( 'perfwhlog_db_version' );
+		$before = $wpdb->num_queries;
 		ob_start();
 		ListScreen::render( true );
 		$html = (string) ob_get_clean();

@@ -28,6 +28,9 @@ final class DeliveryTable {
 	public const RESULT_FAILED    = 2;
 	public const RESULT_DISABLED  = 3;
 
+	public const DIRECTION_OUTGOING = 0;
+	public const DIRECTION_INCOMING = 1;
+
 	private const RESULTS = array(
 		'delivered' => self::RESULT_DELIVERED,
 		'failed'    => self::RESULT_FAILED,
@@ -51,6 +54,8 @@ final class DeliveryTable {
 		'headers'       => '%s',
 		'request_body'  => '%s',
 		'response_body' => '%s',
+		'direction'     => '%d',
+		'method'        => '%s',
 	);
 
 	private const LIST_COLUMNS = 'id, created_gmt, webhook_id, webhook_name, topic, resource_id, host, path, code, duration_ms, result, error, resend_of, headers, ( request_body IS NOT NULL OR response_body IS NOT NULL ) AS has_bodies';
@@ -105,14 +110,16 @@ final class DeliveryTable {
 	/**
 	 * One row with every column.
 	 *
-	 * @param int $id The row id.
+	 * @param int $id        The row id.
+	 * @param int $direction DIRECTION_OUTGOING (default) or DIRECTION_INCOMING; a row of the other direction is not found.
 	 * @return array<string,mixed>|null
 	 */
-	public static function get( int $id ): ?array {
+	public static function get( int $id, int $direction = self::DIRECTION_OUTGOING ): ?array {
 		global $wpdb;
 		$row = self::quietly(
-			static function () use ( $wpdb, $id ) {
-				return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::name() . ' WHERE id = %d', $id ), ARRAY_A );
+			static function () use ( $wpdb, $id, $direction ) {
+				$filter = self::direction_sql( $direction );
+				return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::name() . " WHERE id = %d{$filter}", $id ), ARRAY_A );
 			}
 		);
 		return is_array( $row ) ? $row : null;
@@ -164,7 +171,7 @@ final class DeliveryTable {
 		global $wpdb;
 		return (int) self::quietly(
 			static function () use ( $wpdb, $gmt ) {
-				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::name() . ' WHERE result = %d AND created_gmt >= %s', self::RESULT_FAILED, $gmt ) );
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::name() . ' WHERE result = %d AND created_gmt >= %s' . self::direction_sql( self::DIRECTION_OUTGOING ), self::RESULT_FAILED, $gmt ) );
 			}
 		);
 	}
@@ -180,10 +187,25 @@ final class DeliveryTable {
 		global $wpdb;
 		$rows = self::quietly(
 			static function () use ( $wpdb, $limit ) {
-				return $wpdb->get_results( $wpdb->prepare( 'SELECT d.id, d.webhook_id, d.webhook_name, d.error, ( SELECT f.code FROM ' . self::name() . ' f WHERE f.webhook_id = d.webhook_id AND f.result = %d ORDER BY f.id DESC LIMIT 1 ) AS last_code FROM ' . self::name() . ' d WHERE d.result = %d ORDER BY d.id DESC LIMIT %d', self::RESULT_FAILED, self::RESULT_DISABLED, max( 1, $limit ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Our own table name.
+				return $wpdb->get_results( $wpdb->prepare( 'SELECT d.id, d.webhook_id, d.webhook_name, d.error, ( SELECT f.code FROM ' . self::name() . ' f WHERE f.webhook_id = d.webhook_id AND f.result = %d' . self::direction_sql( self::DIRECTION_OUTGOING, 'f.' ) . ' ORDER BY f.id DESC LIMIT 1 ) AS last_code FROM ' . self::name() . ' d WHERE d.result = %d' . self::direction_sql( self::DIRECTION_OUTGOING, 'd.' ) . ' ORDER BY d.id DESC LIMIT %d', self::RESULT_FAILED, self::RESULT_DISABLED, max( 1, $limit ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Our own table name.
 			}
 		);
 		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Incoming rows (SPEC F10); 0 until the v0.2 table upgrade has run.
+	 */
+	public static function count_incoming(): int {
+		global $wpdb;
+		if ( ! self::has_direction() ) {
+			return 0;
+		}
+		return (int) self::quietly(
+			static function () use ( $wpdb ) {
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::name() . ' WHERE direction = %d', self::DIRECTION_INCOMING ) );
+			}
+		);
 	}
 
 	/**
@@ -211,7 +233,7 @@ final class DeliveryTable {
 	}
 
 	/**
-	 * Delete one row.
+	 * Delete one outgoing row.
 	 *
 	 * @param int $id The row id.
 	 * @return bool True when a row was deleted.
@@ -220,7 +242,7 @@ final class DeliveryTable {
 		global $wpdb;
 		return 1 === (int) self::quietly(
 			static function () use ( $wpdb, $id ) {
-				return $wpdb->delete( self::name(), array( 'id' => $id ), array( '%d' ) );
+				return $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::name() . ' WHERE id = %d' . self::direction_sql( self::DIRECTION_OUTGOING ), $id ) );
 			}
 		);
 	}
@@ -363,6 +385,10 @@ final class DeliveryTable {
 		$clauses = array();
 		$values  = array();
 
+		if ( self::has_direction() ) {
+			$clauses[] = 'direction = %d';
+			$values[]  = self::DIRECTION_OUTGOING;
+		}
 		if ( ! empty( $args['webhook_id'] ) ) {
 			$clauses[] = 'webhook_id = %d';
 			$values[]  = (int) $args['webhook_id'];
@@ -388,6 +414,25 @@ final class DeliveryTable {
 		}
 
 		return array( $clauses ? implode( ' AND ', $clauses ) : '1=1', $values );
+	}
+
+	/**
+	 * Whether the v0.2 upgrade has added the direction column. A failed upgrade leaves the stored version at 1, and
+	 * then the v0.1 readers run unfiltered, so the log never goes empty (SPEC F2, §14). No query: the option autoloads.
+	 */
+	private static function has_direction(): bool {
+		$stored = get_option( 'perfwhlog_db_version' );
+		return false === $stored || version_compare( (string) $stored, '2', '>=' );
+	}
+
+	/**
+	 * An ` AND direction = n` fragment, or nothing while the column is missing.
+	 *
+	 * @param int    $direction The direction.
+	 * @param string $alias     A table alias with its dot.
+	 */
+	private static function direction_sql( int $direction, string $alias = '' ): string {
+		return self::has_direction() ? ' AND ' . $alias . 'direction = ' . (int) $direction : '';
 	}
 
 	/**
