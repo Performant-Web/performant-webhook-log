@@ -42,6 +42,11 @@ final class Plugin {
 
 		add_action( 'woocommerce_webhook_disabled_due_delivery_failures', array( Capture\DisabledListener::class, 'on_disabled' ), 10, 1 );
 
+		// Incoming calls to watched paths (SPEC F10). Each callback returns at once for any other request.
+		add_filter( 'rest_pre_dispatch', array( Incoming\CallListener::class, 'start_rest' ), 10, 3 );
+		add_filter( 'rest_post_dispatch', array( Incoming\CallListener::class, 'finish_rest' ), 9999, 3 );
+		add_action( 'woocommerce_api_request', array( Incoming\CallListener::class, 'start_wc_api' ), 10, 1 );
+
 		add_action( 'admin_menu', array( Admin\ListScreen::class, 'register_menu' ), 60, 0 );
 
 		add_action( 'admin_post_' . Admin\DisabledNotice::ACTION, array( Admin\DisabledNotice::class, 'handle_dismiss' ), 10, 0 );

@@ -136,6 +136,11 @@ final class Settings {
 	 * @return string[]
 	 */
 	public static function incoming_paths(): array {
+		// Unset (the default) is answered from the autoloaded options in memory: get_option() would run one query
+		// on every request for an option that does not exist (SPEC §10).
+		if ( ! array_key_exists( self::INCOMING, wp_load_alloptions() ) ) {
+			return array();
+		}
 		$paths = get_option( self::INCOMING, array() );
 		if ( ! is_array( $paths ) ) {
 			return array();

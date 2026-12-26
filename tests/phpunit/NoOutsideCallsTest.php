@@ -98,6 +98,26 @@ class NoOutsideCallsTest extends WebhookLabTestCase {
 		return rest_get_server()->dispatch( $request )->get_status();
 	}
 
+	/** A watched incoming call is logged and makes no HTTP request. */
+	public function test_a_watched_incoming_call_makes_no_request(): void {
+		perfwhlog_lab_incoming_on();
+		add_filter(
+			'perfwhlog_known_paths',
+			static function ( $paths ) {
+				$paths[] = '/wp-json/perfwhlog-lab/v1/answer';
+				return $paths;
+			}
+		);
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress's own global.
+		$GLOBALS['wp_rest_server'] = null;
+		ob_start();
+		rest_get_server()->serve_request( '/perfwhlog-lab/v1/answer' );
+		ob_end_clean();
+		$this->assertSame( 1, DeliveryTable::count_incoming() );
+		$this->assertSame( array(), $this->urls );
+	}
+
 	/** Everything except the resend adds no request; the resend adds exactly one, to the webhook's URL. */
 	public function test_only_the_resend_makes_a_request(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
