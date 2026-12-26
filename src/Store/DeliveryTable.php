@@ -187,6 +187,18 @@ final class DeliveryTable {
 	}
 
 	/**
+	 * Rows with a stored request or response body.
+	 */
+	public static function count_with_bodies(): int {
+		global $wpdb;
+		return (int) self::quietly(
+			static function () use ( $wpdb ) {
+				return $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::name() . ' WHERE request_body IS NOT NULL OR response_body IS NOT NULL' ); // phpcs:ignore WordPress.DB
+			}
+		);
+	}
+
+	/**
 	 * All rows.
 	 */
 	public static function count(): int {

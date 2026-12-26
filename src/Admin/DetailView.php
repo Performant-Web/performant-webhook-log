@@ -28,10 +28,10 @@ final class DetailView {
 	 * @param string $hook_suffix The admin page's hook suffix.
 	 */
 	public static function enqueue( string $hook_suffix ): void {
-		if ( ! str_ends_with( $hook_suffix, '_page_' . ListScreen::SLUG ) || ! ( isset( $_GET['delivery'] ) || ( isset( $_GET['tab'] ) && 'settings' === $_GET['tab'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen choice.
+		if ( ! str_ends_with( $hook_suffix, '_page_' . ListScreen::SLUG ) || ! ( isset( $_GET['delivery'] ) || ( isset( $_GET['tab'] ) && 'settings' === $_GET['tab'] ) || ! isset( $_GET['tab'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen choice.
 			return;
 		}
-		wp_enqueue_script( self::SCRIPT, plugins_url( 'assets/js/webhook-log.js', PERFWHLOG_FILE ), array(), PERFWHLOG_VERSION, true );
+		wp_enqueue_script( self::SCRIPT, plugins_url( 'assets/js/webhook-log.js', PERFWHLOG_FILE ), array( 'wp-a11y' ), PERFWHLOG_VERSION, true );
 		wp_localize_script(
 			self::SCRIPT,
 			'perfwhlogAdmin',
@@ -40,6 +40,7 @@ final class DetailView {
 				'nonce'     => wp_create_nonce( 'wp_rest' ),
 				'listUrl'   => esc_url_raw( self::back_url() ),
 				'bodiesUrl' => esc_url_raw( rest_url( 'performant-webhook-log/v1/bodies' ) ),
+				'diagUrl'   => esc_url_raw( rest_url( 'performant-webhook-log/v1/diagnostics' ) ),
 				'entryUrl'  => esc_url_raw( add_query_arg( 'page', ListScreen::SLUG, admin_url( 'admin.php' ) ) ),
 				'i18n'      => array(
 					'delete'        => __( 'Delete this entry', 'performant-webhook-log' ),
@@ -55,6 +56,8 @@ final class DetailView {
 					'confirmBodies' => __( 'Delete every stored message body now? The log entries stay.', 'performant-webhook-log' ),
 					/* translators: %s: number of entries. */
 					'bodiesDeleted' => __( 'Deleted the bodies of %s entries.', 'performant-webhook-log' ),
+					'copied'        => __( 'Copied.', 'performant-webhook-log' ),
+					'copyFailed'    => __( 'It could not be copied. Select the text below and copy it.', 'performant-webhook-log' ),
 					'bodiesFailed'  => __( 'The bodies could not be deleted.', 'performant-webhook-log' ),
 				),
 			)

@@ -133,6 +133,7 @@ final class ListScreen {
 		self::failed_count( $failed );
 		self::filter_form( $filters );
 		$table->display();
+		Diagnostics::render_button();
 		echo '</div>';
 	}
 
