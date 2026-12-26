@@ -157,3 +157,55 @@
 		}
 	} );
 } )();
+
+/* "Delete stored bodies now" (SPEC F5): repeats the call while the server says it is not done. Hidden without JS. */
+( function () {
+	'use strict';
+	const cfg = window.perfwhlogAdmin;
+	const button = document.getElementById( 'perfwhlog-delete-bodies' );
+	const result = document.getElementById( 'perfwhlog-delete-bodies-result' );
+	if ( ! cfg || ! button || ! result ) {
+		return;
+	}
+	button.hidden = false;
+
+	function run( total ) {
+		return window
+			.fetch( cfg.bodiesUrl, {
+				method: 'DELETE',
+				credentials: 'same-origin',
+				headers: { 'X-WP-Nonce': cfg.nonce },
+			} )
+			.then( function ( response ) {
+				return response.json().then( function ( data ) {
+					if ( ! response.ok ) {
+						throw new Error( 'failed' );
+					}
+					const sum = total + Number( data.cleared || 0 );
+					return data.done ? sum : run( sum );
+				} );
+			} );
+	}
+
+	button.addEventListener( 'click', function () {
+		// eslint-disable-next-line no-alert
+		if ( ! window.confirm( cfg.i18n.confirmBodies ) ) {
+			return;
+		}
+		button.disabled = true;
+		result.textContent = '';
+		run( 0 )
+			.then( function ( total ) {
+				result.textContent = cfg.i18n.bodiesDeleted.replace(
+					'%s',
+					total
+				);
+			} )
+			.catch( function () {
+				result.textContent = cfg.i18n.bodiesFailed;
+			} )
+			.then( function () {
+				button.disabled = false;
+			} );
+	} );
+} )();

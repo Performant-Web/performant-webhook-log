@@ -46,6 +46,8 @@ final class Plugin {
 
 		add_action( 'admin_post_' . Admin\DisabledNotice::ACTION, array( Admin\DisabledNotice::class, 'handle_dismiss' ), 10, 0 );
 
+		add_action( 'admin_post_' . Admin\SettingsTab::ACTION, array( Admin\SettingsTab::class, 'handle_save' ), 10, 0 );
+
 		add_action( 'admin_enqueue_scripts', array( Admin\DetailView::class, 'enqueue' ), 10, 1 );
 
 		add_action( 'rest_api_init', array( Rest\Routes::class, 'register' ) );
