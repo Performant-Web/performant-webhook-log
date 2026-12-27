@@ -173,9 +173,8 @@ class IncomingHookProbeTest extends WebhookLabTestCase {
 	 */
 	private function run_wc_api( int $code, bool $pretty ): array {
 		global $wp;
-		if ( ! class_exists( LegacyRestApiStub::class ) ) {
-			$this->markTestSkipped( 'This WooCommerce has no wc-api handler class.' );
-		}
+		// Fail, never skip: the plugin's WooCommerce floor (11.2) has this class, so its absence is a broken setup.
+		$this->assertTrue( class_exists( LegacyRestApiStub::class ), 'WooCommerce has no wc-api handler class.' );
 		$GLOBALS['perfwhlog_lab_wc_api_throw'] = true; // Stands in for the handler's die().
 		$_GET['code']                          = (string) $code;
 		unset( $_GET['wc-api'], $wp->query_vars['wc-api'] );
@@ -262,6 +261,7 @@ class IncomingHookProbeTest extends WebhookLabTestCase {
 
 	/**
 	 * A wc-api callback's response is the same with and without the probe, and the probe saw the caller's code.
+	 * Compares code and body only: headers sent by header() cannot be read under PHPUnit's CLI (SPEC §15.7).
 	 *
 	 * @dataProvider wc_api_cases
 	 * @param int  $code   Code asked for.
