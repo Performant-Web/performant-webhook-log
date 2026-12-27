@@ -112,6 +112,9 @@ final class DeliveryTable {
 	 */
 	public static function get( int $id, int $direction = self::DIRECTION_OUTGOING ): ?array {
 		global $wpdb;
+		if ( self::DIRECTION_INCOMING === $direction && ! self::has_direction() ) {
+			return null;
+		}
 		$row = self::quietly(
 			static function () use ( $wpdb, $id, $direction ) {
 				$filter = self::direction_sql( $direction );
