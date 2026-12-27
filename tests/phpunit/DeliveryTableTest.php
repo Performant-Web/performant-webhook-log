@@ -364,9 +364,57 @@ class DeliveryTableTest extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Put the table back to its v0.1 shape: no direction or method column, and no direction_created index.
+	 */
+	private function make_v01_table(): void {
+		global $wpdb;
+		$wpdb->query( 'ALTER TABLE ' . DeliveryTable::name() . ' DROP INDEX direction_created, DROP COLUMN direction, DROP COLUMN method' ); // phpcs:ignore WordPress.DB -- Test setup: simulates a failed v0.2 upgrade.
+	}
+
+	/**
+	 * Every reader and writer runs on a table without the v0.2 columns: no database error, and the v0.1 rows stay.
+	 */
 	public function test_a_failed_upgrade_does_not_empty_the_log(): void {
+		global $wpdb;
+		$this->make_v01_table();
 		update_option( 'perfwhlog_db_version', '1' );
-		DeliveryTable::insert( array( 'result' => 1 ) );
-		$this->assertSame( 1, DeliveryTable::query( array() )['total'] );
+		try {
+			$old = DeliveryTable::insert( $this->timed( '2026-01-01 10:00:00', DeliveryTable::RESULT_FAILED ) );
+			$this->assertSame( '', $wpdb->last_error );
+			$new = DeliveryTable::insert( $this->timed( '2026-01-02 10:00:00', DeliveryTable::RESULT_FAILED ) );
+			$this->assertSame( '', $wpdb->last_error );
+			$this->assertGreaterThan( 0, $old );
+
+			$found = DeliveryTable::query( array() );
+			$this->assertSame( '', $wpdb->last_error );
+			$this->assertSame( 2, $found['total'] );
+			$this->assertSame( $new, (int) $found['rows'][0]['id'] );
+			$this->assertSame( 0, DeliveryTable::query( array( 'direction' => DeliveryTable::DIRECTION_INCOMING ) )['total'] );
+			$this->assertSame( '', $wpdb->last_error );
+
+			$this->assertSame( $new, (int) DeliveryTable::get( $new )['id'] );
+			$this->assertNull( DeliveryTable::get( $new, DeliveryTable::DIRECTION_INCOMING ) );
+			$this->assertSame( '', $wpdb->last_error );
+
+			$this->assertSame( 2, DeliveryTable::failed_since( '2026-01-01 00:00:00' ) );
+			$this->assertSame( 2, DeliveryTable::count() );
+			$this->assertSame( 0, DeliveryTable::count_incoming() );
+			$this->assertSame( array(), DeliveryTable::latest_disabled() );
+			$this->assertSame( array(), DeliveryTable::with_body_matching( 'x', 1, 10 ) );
+			$this->assertSame( 0, DeliveryTable::clear_bodies( null, 10 ) );
+			$this->assertSame( '', $wpdb->last_error );
+
+			$this->assertSame( 1, DeliveryTable::delete_over_cap( 1, 10 ) );
+			$this->assertSame( array( $new ), $this->all_ids() );
+			$this->assertSame( 0, DeliveryTable::delete_older_than( '2020-01-01 00:00:00', 10 ) );
+			$this->assertTrue( DeliveryTable::delete( $new ) );
+			$this->assertFalse( DeliveryTable::delete( $new ) );
+			$this->assertSame( '', $wpdb->last_error );
+		} finally {
+			// ALTER TABLE commits implicitly, so put the v0.2 columns back for the tests that follow.
+			$this->assertNull( Installer::install_site() );
+		}
+		$this->assertSame( Installer::DB_VERSION, get_option( 'perfwhlog_db_version' ) );
 	}
 }
