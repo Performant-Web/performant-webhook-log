@@ -27,8 +27,14 @@ const REST: string[] = [
 	`${ NAMESPACE }/diagnostics`,
 ];
 const AJAX: string[] = [];
-// Rows of the log are not changed by these two: they save settings and remember a dismissal.
-const ADMIN_POST: string[] = [ 'admin_post_perfwhlog_dismiss_disabled', 'admin_post_perfwhlog_save_settings' ];
+// Rows of the log are not changed by these: they save settings, remember a dismissal, and add or remove
+// one of the owner's incoming paths (Admin\SettingsTab, F12).
+const ADMIN_POST: string[] = [
+	'admin_post_perfwhlog_add_path',
+	'admin_post_perfwhlog_dismiss_disabled',
+	'admin_post_perfwhlog_remove_path',
+	'admin_post_perfwhlog_save_settings',
+];
 
 const SEED = 'wp eval-file wp-content/plugins/performant-webhook-log/tests/e2e/fixtures/seed-free-features.php';
 const SUBSCRIBER_PASSWORD = 'subscriber-pass-1';
@@ -73,7 +79,7 @@ function ourOptions(): string {
 	return wpCli( "option list --search='perfwhlog_*' --format=json" );
 }
 
-/** The two admin-post actions, each as a request that would change an option if it were accepted. */
+/** The admin-post actions, each as a request that would change an option if it were accepted. */
 function adminPostCalls( nonce: ( action: string ) => string | undefined ): { name: string; send: ( request: APIRequestContext ) => Promise< number > }[] {
 	const post = ( request: APIRequestContext, action: string, nonceAction: string, data: Record< string, string > ) =>
 		request
@@ -86,6 +92,8 @@ function adminPostCalls( nonce: ( action: string ) => string | undefined ): { na
 	return [
 		{ name: 'perfwhlog_save_settings', send: ( request ) => post( request, 'perfwhlog_save_settings', 'perfwhlog_settings', { retention: '90', keep_data: '1', 'bodies[]': 'order.created' } ) },
 		{ name: 'perfwhlog_dismiss_disabled', send: ( request ) => post( request, 'perfwhlog_dismiss_disabled&row=7', 'perfwhlog_dismiss_7', {} ) },
+		{ name: 'perfwhlog_add_path', send: ( request ) => post( request, 'perfwhlog_add_path', 'perfwhlog_add_path', { path: '/e2e-security-path' } ) },
+		{ name: 'perfwhlog_remove_path', send: ( request ) => post( request, 'perfwhlog_remove_path', 'perfwhlog_remove_path', { path: '/e2e-security-path' } ) },
 	];
 }
 
@@ -159,8 +167,9 @@ test.describe( 'Org pain suite: our entry points', () => {
 			expect.soft( await sendTo( subscriber.request ), `${ name }: a subscriber without a nonce` ).toBe( 403 );
 			await sendTo( anonymous.request ); // Nothing handles it for anonymous users: it must change nothing.
 		}
-		const asSubscriber = await Promise.all( [ 'perfwhlog_settings', 'perfwhlog_dismiss_7' ].map( ( action ) => nonceFor( subscriber.request, action ) ) );
-		const own = ( action: string ) => asSubscriber[ action === 'perfwhlog_settings' ? 0 : 1 ];
+		const actions = [ 'perfwhlog_settings', 'perfwhlog_dismiss_7', 'perfwhlog_add_path', 'perfwhlog_remove_path' ];
+		const asSubscriber = await Promise.all( actions.map( ( action ) => nonceFor( subscriber.request, action ) ) );
+		const own = ( action: string ) => asSubscriber[ actions.indexOf( action ) ];
 		for ( const { name, send: sendTo } of adminPostCalls( own ) ) {
 			expect.soft( await sendTo( subscriber.request ), `${ name }: a subscriber with their own valid nonce` ).toBe( 403 );
 		}
