@@ -5,8 +5,6 @@
  * @package Performant\WebhookLog
  */
 
-// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Our own table; the name comes from name() and every value is prepared and the SQL fragments are constants.
-
 namespace Performant\WebhookLog\Store;
 
 use DateTimeImmutable;
@@ -16,6 +14,10 @@ use DateTimeZone;
  * Insert (with the row cap), get, list, count and delete deliveries.
  *
  * Errors are suppressed around our queries: logging never prints anything during a delivery (SPEC §6.7).
+ *
+ * Each direct query carries its own phpcs:ignore: the table name goes in as a %i placeholder, and the only SQL
+ * text that is not prepared is a fragment built here from class constants, self::direction_sql() or a fixed
+ * WHERE clause. No caller's value is ever interpolated.
  */
 final class DeliveryTable {
 
@@ -87,7 +89,7 @@ final class DeliveryTable {
 
 		$id = (int) self::quietly(
 			static function () use ( $wpdb, $row, $formats ) {
-				return $wpdb->insert( self::name(), $row, $formats ) ? (int) $wpdb->insert_id : 0;
+				return $wpdb->insert( self::name(), $row, $formats ) ? (int) $wpdb->insert_id : 0; // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- insert() prepares every column value; the table name is ours.
 			}
 		);
 		if ( 0 === $id ) {
@@ -118,7 +120,7 @@ final class DeliveryTable {
 		$row = self::quietly(
 			static function () use ( $wpdb, $id, $direction ) {
 				$filter = self::direction_sql( $direction );
-				return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::name() . " WHERE id = %d{$filter}", $id ), ARRAY_A );
+				return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE id = %d{$filter}", self::name(), $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $filter is direction_sql(): a constant clause from has_direction() and the cast int $direction.
 			}
 		);
 		return is_array( $row ) ? $row : null;
@@ -141,19 +143,18 @@ final class DeliveryTable {
 		list( $where, $values ) = self::where( $args );
 		$columns                = self::LIST_COLUMNS . ( self::DIRECTION_INCOMING === (int) ( $args['direction'] ?? 0 ) ? ', method' : '' );
 
-		$rows  = self::quietly(
-			static function () use ( $wpdb, $table, $where, $values, $page, $columns ) {
-				$sql = 'SELECT ' . $columns . " FROM {$table} WHERE {$where} ORDER BY created_gmt DESC, id DESC LIMIT %d OFFSET %d";
-				return $wpdb->get_results(
-					$wpdb->prepare( $sql, array_merge( $values, array( self::PER_PAGE, ( $page - 1 ) * self::PER_PAGE ) ) ),
-					ARRAY_A
-				);
+		$page_sql    = 'SELECT ' . $columns . " FROM {$table} WHERE {$where} ORDER BY created_gmt DESC, id DESC LIMIT %d OFFSET %d";
+		$page_values = array_merge( $values, array( self::PER_PAGE, ( $page - 1 ) * self::PER_PAGE ) );
+		$rows        = self::quietly(
+			static function () use ( $wpdb, $page_sql, $page_values ) {
+				return $wpdb->get_results( $wpdb->prepare( $page_sql, $page_values ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- $page_sql is LIST_COLUMNS, a constant, the table name and where(): constant clauses with their values prepared.
 			}
 		);
-		$sql   = "SELECT COUNT(*) FROM {$table} WHERE {$where}";
-		$total = self::quietly(
-			static function () use ( $wpdb, $sql, $values ) {
-				return $wpdb->get_var( $values ? $wpdb->prepare( $sql, $values ) : $sql );
+
+		$count_sql = "SELECT COUNT(*) FROM {$table} WHERE {$where}";
+		$total     = self::quietly(
+			static function () use ( $wpdb, $count_sql, $values ) {
+				return $wpdb->get_var( $values ? $wpdb->prepare( $count_sql, $values ) : $count_sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Same fragments as the page query above; the values are prepared.
 			}
 		);
 
@@ -176,7 +177,7 @@ final class DeliveryTable {
 		}
 		return (int) self::quietly(
 			static function () use ( $wpdb, $gmt, $direction ) {
-				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::name() . ' WHERE result = %d AND created_gmt >= %s' . self::direction_sql( $direction ), self::RESULT_FAILED, $gmt ) );
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE result = %d AND created_gmt >= %s' . self::direction_sql( $direction ), self::name(), self::RESULT_FAILED, $gmt ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- direction_sql() is a constant clause from has_direction() and the cast int $direction.
 			}
 		);
 	}
@@ -190,9 +191,10 @@ final class DeliveryTable {
 	 */
 	public static function latest_disabled( int $limit = 20 ): array {
 		global $wpdb;
+		$sql  = 'SELECT d.id, d.webhook_id, d.webhook_name, d.error, ( SELECT f.code FROM %i f WHERE f.webhook_id = d.webhook_id AND f.result = %d' . self::direction_sql( self::DIRECTION_OUTGOING, 'f.' ) . ' ORDER BY f.id DESC LIMIT 1 ) AS last_code FROM %i d WHERE d.result = %d' . self::direction_sql( self::DIRECTION_OUTGOING, 'd.' ) . ' ORDER BY d.id DESC LIMIT %d';
 		$rows = self::quietly(
-			static function () use ( $wpdb, $limit ) {
-				return $wpdb->get_results( $wpdb->prepare( 'SELECT d.id, d.webhook_id, d.webhook_name, d.error, ( SELECT f.code FROM ' . self::name() . ' f WHERE f.webhook_id = d.webhook_id AND f.result = %d' . self::direction_sql( self::DIRECTION_OUTGOING, 'f.' ) . ' ORDER BY f.id DESC LIMIT 1 ) AS last_code FROM ' . self::name() . ' d WHERE d.result = %d' . self::direction_sql( self::DIRECTION_OUTGOING, 'd.' ) . ' ORDER BY d.id DESC LIMIT %d', self::RESULT_FAILED, self::RESULT_DISABLED, max( 1, $limit ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Our own table name.
+			static function () use ( $wpdb, $sql, $limit ) {
+				return $wpdb->get_results( $wpdb->prepare( $sql, self::name(), self::RESULT_FAILED, self::name(), self::RESULT_DISABLED, max( 1, $limit ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- $sql's fragments are constant: direction_sql() with the outgoing constant and the table name.
 			}
 		);
 		return is_array( $rows ) ? $rows : array();
@@ -208,7 +210,7 @@ final class DeliveryTable {
 		}
 		return (int) self::quietly(
 			static function () use ( $wpdb ) {
-				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::name() . ' WHERE direction = %d', self::DIRECTION_INCOMING ) );
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE direction = %d', self::name(), self::DIRECTION_INCOMING ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our table name is a %i placeholder.
 			}
 		);
 	}
@@ -220,7 +222,7 @@ final class DeliveryTable {
 		global $wpdb;
 		return (int) self::quietly(
 			static function () use ( $wpdb ) {
-				return $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::name() . ' WHERE request_body IS NOT NULL OR response_body IS NOT NULL' ); // phpcs:ignore WordPress.DB
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE request_body IS NOT NULL OR response_body IS NOT NULL', self::name() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our table name is a %i placeholder.
 			}
 		);
 	}
@@ -232,7 +234,7 @@ final class DeliveryTable {
 		global $wpdb;
 		return (int) self::quietly(
 			static function () use ( $wpdb ) {
-				return $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::name() );
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', self::name() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our table name is a %i placeholder.
 			}
 		);
 	}
@@ -251,7 +253,7 @@ final class DeliveryTable {
 		}
 		return 1 === (int) self::quietly(
 			static function () use ( $wpdb, $id, $direction ) {
-				return $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::name() . ' WHERE id = %d' . self::direction_sql( $direction ), $id ) );
+				return $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE id = %d' . self::direction_sql( $direction ), self::name(), $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- direction_sql() is a constant clause from has_direction() and the cast int $direction.
 			}
 		);
 	}
@@ -267,7 +269,7 @@ final class DeliveryTable {
 		global $wpdb;
 		return self::changed(
 			static function () use ( $wpdb, $gmt, $limit ) {
-				return $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::name() . ' WHERE created_gmt < %s ORDER BY id ASC LIMIT %d', $gmt, $limit ) );
+				return $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created_gmt < %s ORDER BY id ASC LIMIT %d', self::name(), $gmt, $limit ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our table name is a %i placeholder.
 			}
 		);
 	}
@@ -283,14 +285,14 @@ final class DeliveryTable {
 		global $wpdb;
 		return self::changed(
 			static function () use ( $wpdb, $before_gmt, $limit ) {
-				$sql    = 'UPDATE ' . self::name() . ' SET request_body = NULL, response_body = NULL WHERE ( request_body IS NOT NULL OR response_body IS NOT NULL )';
-				$values = array();
+				$sql    = 'UPDATE %i SET request_body = NULL, response_body = NULL WHERE ( request_body IS NOT NULL OR response_body IS NOT NULL )';
+				$values = array( self::name() );
 				if ( null !== $before_gmt ) {
 					$sql     .= ' AND created_gmt < %s';
 					$values[] = $before_gmt;
 				}
 				$values[] = $limit;
-				return $wpdb->query( $wpdb->prepare( $sql . ' ORDER BY id ASC LIMIT %d', $values ) );
+				return $wpdb->query( $wpdb->prepare( $sql . ' ORDER BY id ASC LIMIT %d', $values ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- $sql is a constant statement with only placeholders added above.
 			}
 		);
 	}
@@ -309,7 +311,7 @@ final class DeliveryTable {
 		$rows = self::quietly(
 			static function () use ( $wpdb, $needle, $page, $per_page ) {
 				$like = '%' . $wpdb->esc_like( $needle ) . '%';
-				return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::name() . ' WHERE request_body LIKE %s OR response_body LIKE %s ORDER BY id ASC LIMIT %d OFFSET %d', $like, $like, $per_page, ( max( 1, $page ) - 1 ) * $per_page ), ARRAY_A );
+				return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE request_body LIKE %s OR response_body LIKE %s ORDER BY id ASC LIMIT %d OFFSET %d', self::name(), $like, $like, $per_page, ( max( 1, $page ) - 1 ) * $per_page ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our table name is a %i placeholder.
 			}
 		);
 		return is_array( $rows ) ? $rows : array();
@@ -330,7 +332,7 @@ final class DeliveryTable {
 		return self::changed(
 			static function () use ( $wpdb, $ids ) {
 				$in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-				return $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::name() . " SET request_body = NULL, response_body = NULL WHERE id IN ( {$in} )", $ids ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The %d list is built in $in.
+				return $wpdb->query( $wpdb->prepare( "UPDATE %i SET request_body = NULL, response_body = NULL WHERE id IN ( {$in} )", array_merge( array( self::name() ), $ids ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- {$in} is one %d per int id, built only here; the ids are bound.
 			}
 		);
 	}
@@ -370,7 +372,7 @@ final class DeliveryTable {
 		global $wpdb;
 		return self::changed(
 			static function () use ( $wpdb, $where, $limit ) {
-				return $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::name() . $where . ' ORDER BY id ASC LIMIT %d', $limit ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Our own table name and constant fragment.
+				return $wpdb->query( $wpdb->prepare( 'DELETE FROM %i' . $where . ' ORDER BY id ASC LIMIT %d', self::name(), $limit ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- $where is one of two constant clauses written in delete_over_cap().
 			}
 		);
 	}

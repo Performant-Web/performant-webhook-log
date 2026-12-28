@@ -112,7 +112,8 @@ class RetentionTest extends WP_UnitTestCase {
 		$this->bulk( 10000, 40, true );
 		$queries = array();
 		$spy     = static function ( $sql ) use ( &$queries ) {
-			if ( preg_match( '/^\s*(DELETE FROM|UPDATE)\s+' . DeliveryTable::name() . '\b/i', $sql ) ) {
+			// The table name is a %i placeholder, so prepare() quotes it with backticks.
+			if ( preg_match( '/^\s*(DELETE FROM|UPDATE)\s+`?' . DeliveryTable::name() . '`?\b/i', $sql ) ) {
 				$queries[] = $sql;
 			}
 			return $sql;
