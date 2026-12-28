@@ -3,6 +3,9 @@ Tags: webhook log, woocommerce webhooks, webhook, log, debug
 Requires at least: 6.8
 Tested up to: 7.2
 Requires PHP: 8.0
+Requires Plugins: woocommerce
+WC requires at least: 11.2
+WC tested up to: 11.4
 Stable tag: 0.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -19,7 +22,7 @@ For each webhook WooCommerce sends: the time, the webhook, its topic, the destin
 
 = Incoming calls =
 
-The plugin also logs calls your site receives, at known paths only: WooCommerce's own callback paths and the paths you add in WooCommerce → Webhook Log → Settings → Incoming paths. For each call it stores the time, the method, the path, the response code and how long it took. It never stores the caller's address, headers or message, and it never changes the answer your site gives. Calls to other paths are not logged. They are listed on the Incoming tab.
+The plugin also logs calls your site receives, at known paths only: WooCommerce's own callback paths and the paths you add in WooCommerce → Webhook Log → Settings → Incoming paths. For each call it stores the time, the method, the path, the response code and how long it took. It never stores the caller's address, headers or message, and it never changes the answer your site gives. Calls to other paths are not logged. The Settings tab lists the paths that are watched, and the Incoming tab says that only known paths are logged.
 
 = Features =
 
@@ -29,6 +32,7 @@ The plugin also logs calls your site receives, at known paths only: WooCommerce'
 * A notice on the log screen when WooCommerce switches a webhook off.
 * Message bodies are off by default. Switch them on per topic. They are cut to 8 KB, masked, and cleared after 7 days.
 * Send again for one delivery, with a warning when it may be a duplicate.
+* An Incoming tab: calls to known paths and to the paths you add, with filters, a detail view and delete.
 * Retention of 7, 30 or 90 days, and never more than the newest 10,000 deliveries.
 * WordPress's personal-data export and erase tools cover stored bodies.
 * WP-CLI: `wp performant-webhook-log list` and `purge`.
@@ -64,6 +68,10 @@ WooCommerce is deactivated, so WooCommerce sends no webhooks and the plugin logs
 
 Known paths only: calls to other paths are not logged. It logs calls to WooCommerce's own callback paths and to the paths you add under Settings → Incoming paths, with the time, method, path, response code and duration. Headers, the message and the caller's address are never stored.
 
+= Does it send my data anywhere? =
+
+No. The plugin makes no outside requests of its own. Only "Send again", which you press and confirm, causes a request, and it goes to the address you set for that webhook in WooCommerce.
+
 = How long is the log kept? =
 
 30 days by default (you can pick 7, 30 or 90), and never more than the newest 10,000 deliveries. Stored message bodies are cleared after 7 days.
@@ -72,17 +80,21 @@ Known paths only: calls to other paths are not logged. It logs calls to WooComme
 
 Yes. Tools > Export Personal Data lists the deliveries whose stored body holds the person's email address, and Tools > Erase Personal Data clears those bodies (the rows stay; they hold no personal data without a body). Email addresses are masked before a body is saved, so a match is rare. The plugin also suggests text for your privacy policy.
 
+== External services ==
+
+This plugin makes no outside requests of its own. When you press Send again, WooCommerce sends that webhook to the address you set for it.
+
 == Changelog ==
 
 = 0.1.0 =
-* In development.
-* 0.2: log incoming calls to WooCommerce's known callback paths and paths you add.
-* Settings: add or remove the incoming paths whose calls are logged (up to 20, exact paths); Copy diagnostics counts them.
-* Privacy: a personal-data exporter and eraser for stored bodies, matched by email address, and suggested privacy-policy text.
-* Log each webhook delivery: host, path, code, duration and result; bodies only for topics switched on.
-* Log WooCommerce's test ping when a webhook is created, as topic "ping".
-* Nightly clean-up by age, row cap and 7-day bodies.
+* First release.
+* Log each WooCommerce webhook delivery: time, webhook, topic, destination host and path, response code, duration and result. The test ping WooCommerce sends when a webhook is created is logged as topic "ping".
+* Message bodies are off by default. Switch them on per topic. Stored bodies are cut to 8 KB, masked and cleared after 7 days.
+* Log tab: filter by webhook, result and date; open an entry for its likely cause and how to fix it; delete entries.
+* Send again on an entry, after a confirm that warns of duplicates. It shows the result, or why it cannot be sent.
+* A notice on the log screen when WooCommerce switches a webhook off, with Dismiss.
+* Incoming tab: calls to WooCommerce's known callback paths and to paths you add in Settings (up to 20, exact paths). Each call records the time, method, path, response code and duration. Headers, bodies and the caller's address are never stored.
+* Retention of 7, 30 or 90 days, with a nightly clean-up. The log never keeps more than 10,000 entries.
+* Copy diagnostics for support, from the Log tab or from Site Health.
+* WordPress's personal-data export and erase tools cover stored bodies, and the plugin suggests privacy-policy text.
 * WP-CLI: `wp performant-webhook-log list` (the screen's filters) and `purge` (runs the clean-up now).
-* A notice on our screen when WooCommerce switches a webhook off, with Dismiss.
-* Incoming tab: calls to known paths, with filters in the URL, a one-call view with cause and fix, and Delete.
-* "Send again" on an entry's detail view, after a confirm that warns of duplicates; shows the result or why it cannot be sent.

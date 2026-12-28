@@ -7,7 +7,7 @@
 | Slug | `performant-webhook-log` (free on WordPress.org when checked 2026-12-25: the plugin URL redirects to search; recheck before submission) |
 | Status | approved 2026-12-25 |
 | Category | site-health-performance (WooCommerce first) |
-| Last updated | 2026-12-26 (v0.2 added) |
+| Last updated | 2026-12-28 (release text checked against the code, #108; v0.2 ships in 0.1.0) |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`); WooCommerce: the floor in that file |
 | Research | factory `research/performant-webhook-log.md` (figures of 2026-12-25) |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -55,7 +55,7 @@ Figures from the WordPress.org API, 2026-12-25. None of these is a log you open 
 | Their free version | Ours (v0.1 / later / not doing) | Where |
 | --- | --- | --- |
 | Log of outgoing HTTP and webhook requests | v0.1: outgoing WooCommerce webhook deliveries only | F1, F2 |
-| Log of incoming REST calls and responses | later: a short list of known callback paths plus owner-added paths (v0.2) | §7 |
+| Log of incoming REST calls and responses | v0.2: a short list of known callback paths plus owner-added paths | §7 |
 | Request and response bodies | v0.1, off by default, per topic | F5 |
 | View one entry | v0.1 | F3 |
 | Resend | v0.1, outgoing, one at a time | F7 |
@@ -98,7 +98,7 @@ On top of STANDARDS.md §1.
 | Resend one outgoing delivery, with a confirm that warns of duplicates | yes |
 | Retention (30 days default) and row cap (10,000) | yes |
 | Privacy exporter, eraser and policy text (CORE C13) | yes |
-| Incoming webhooks | no: v0.2. Smallest version first (§15, 3) |
+| Incoming calls to known paths and owner-added paths | v0.2, shipped in 0.1.0 (see "v0.2 scope" below; §15, 3) |
 | Delivery by other plugins (`http_api_debug` heuristics) | no. `http_api_debug` is used only to log WooCommerce's own ping (§9) |
 | Email or chat alerts | no |
 
@@ -175,7 +175,7 @@ Built from the lines above that say later or v0.2. Anything that would send data
    - [ ] Then the suggested policy text names what is logged, the retention and that bodies are off by default.
 
 9. **F9. Uninstall.**
-   - [ ] Given "Keep the log and settings when the plugin is deleted" unticked, when the plugin is deleted, then the table, options and scheduled events are removed; ticked, they stay. Deactivating removes nothing.
+   - [ ] Given "Keep the log and settings when the plugin is deleted" unticked, when the plugin is deleted, then the table, options and scheduled events are removed; ticked, they stay. Deactivating removes no data (it removes only the nightly clean-up schedule, which activation adds back, §14).
 
 ### v0.2 flows
 
@@ -276,7 +276,7 @@ Masking rules (Redactor), in order: email-like strings → `[email]`; any run of
 
 **Hooks and REST.** Listens to `woocommerce_webhook_delivery`, `woocommerce_webhook_disabled_due_delivery_failures`, and for the ping `woocommerce_webhook_http_args` (a filter that returns its arguments unchanged) and `http_api_debug`. The ping's row matches a request to the webhook's delivery URL with the body `webhook_id=<id>`, and stores no body. Filter `perfwhlog_redact` (a developer may add masking) and action `perfwhlog_row_written`. Routes under `performant-webhook-log/v1`, all `manage_woocommerce` and a REST nonce: `GET /deliveries`, `GET /deliveries/<id>`, `DELETE /deliveries/<id>`, `POST /deliveries/<id>/resend`, `DELETE /bodies`, `GET /diagnostics` (the Copy diagnostics text, CORE C8; the button on the Log tab fetches it on click, and Site Health → Info shows the same lines via `debug_information`).
 
-**Admin UI.** One submenu, WooCommerce → Webhook Log, with two tabs: Log and Settings. Native tables, WordPress components, no branding. Empty, loading and error states as in F2; a REST failure shows the error text and a retry.
+**Admin UI.** One submenu, WooCommerce → Webhook Log, with three tabs: Log, Incoming (v0.2) and Settings. Native tables, WordPress components, no branding. Empty, loading and error states as in F2; a REST failure shows the error text and a retry.
 
 **Component → flows map** (approved with the spec):
 
@@ -355,13 +355,13 @@ v0.2 edge cases: a watched path that answers with a redirect; a request with a v
 
 ## 14. Install, upgrade, deactivate, uninstall
 
-Install creates the table and schedules the clean-up; nothing else. Upgrade runs `dbDelta` by `perfwhlog_db_version`; no released version exists yet. Deactivate removes the schedule and keeps all data; the log is not trimmed while deactivated and the first clean-up runs on reactivation. Uninstall removes the table, options and events unless "keep" is ticked.
+Install creates the table and schedules the clean-up; nothing else. Upgrade runs `dbDelta` by `perfwhlog_db_version` (database version 2, which adds the v0.2 columns). The first release is 0.1.0, so there is no earlier release to upgrade from. Deactivate removes the schedule and keeps all data; the log is not trimmed while deactivated and the first clean-up runs on reactivation. Uninstall removes the table, options and events unless "keep" is ticked. Going back to an earlier zip, and what each step leaves behind, is in `docs/ROLLBACK.md`.
 
 ## 15. Open questions
 
 1. Forum thread counts and wording for P1 were not collected. The maintainers resolve it; no component waits.
 2. Search volumes for §5: the maintainers measure with Search Console once a guide is live.
-3. Whether incoming webhooks belong in v0.1: this spec says no (smallest version first); the maintainers decide.
+3. Whether incoming webhooks belong in v0.1: this spec said no (smallest version first). **Settled 2026-12-28 (#108):** the built incoming logging ships in the first release, 0.1.0, with the outgoing log; the readme says so.
 4. Body cap (8 KB) and the per-write time and size figures in §9 and §10: the developer measures on real WooCommerce payloads before release.
 5. Whether WooCommerce's `WC_Webhook::deliver()` can be re-run for one stored resource id and what the current hook arguments are (the research expects `$http_args, $response, $duration, $arg, $webhook_id`). The developer tests this first, in the first milestone, against the floor and the newest WooCommerce; if resend through core's delivery does not work, resend moves to a later version and F7 is cut. **Settled 2026-12-25:** `ResendTest` re-runs `deliver()` for a stored resource id on the dev stack (WooCommerce 11.4.1) and the payload carries the resource's current data; the hook arguments are `$http_args, $response, $duration, $arg, $webhook_id`.
 6. Whether core emails the owner when it disables a webhook (not verified): the developer checks; it does not change this spec.
