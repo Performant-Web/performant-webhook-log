@@ -160,4 +160,30 @@ class DiagnosticsTest extends WebhookLabTestCase {
 		$this->assertStringNotContainsString( 'private-one', $text );
 		$this->assertStringNotContainsString( 'private-two', $text );
 	}
+
+	/** The "Failed in the last 24 hours" line matches a direct count on the same rows, at the window's edge. */
+	public function test_failed_24h_line_matches_a_direct_count_at_the_window_edge(): void {
+		$rows = array(
+			array( 23 * HOUR_IN_SECONDS + 59 * MINUTE_IN_SECONDS, DeliveryTable::RESULT_FAILED ),
+			array( 24 * HOUR_IN_SECONDS + MINUTE_IN_SECONDS, DeliveryTable::RESULT_FAILED ),
+			array( HOUR_IN_SECONDS, DeliveryTable::RESULT_DELIVERED ),
+		);
+		foreach ( $rows as [ $seconds_ago, $result ] ) {
+			DeliveryTable::insert(
+				array(
+					'created_gmt' => gmdate( 'Y-m-d H:i:s', time() - $seconds_ago ),
+					'result'      => $result,
+					'topic'       => 'order.created',
+					'direction'   => DeliveryTable::DIRECTION_OUTGOING,
+				)
+			);
+		}
+
+		global $wpdb;
+		$since  = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
+		$direct = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . DeliveryTable::name() . ' WHERE result = %d AND created_gmt >= %s AND direction = %d', DeliveryTable::RESULT_FAILED, $since, DeliveryTable::DIRECTION_OUTGOING ) ); // phpcs:ignore WordPress.DB -- Test counts rows directly; the table name is ours.
+
+		$this->assertSame( 1, $direct, 'only the failed row at 23h59m counts' );
+		$this->assertStringContainsString( "Failed in the last 24 hours: $direct", Diagnostics::text() );
+	}
 }

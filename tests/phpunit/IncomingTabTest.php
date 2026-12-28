@@ -109,6 +109,51 @@ class IncomingTabTest extends WP_UnitTestCase {
 		$this->assertLessThan( strpos( $html, 'Answered (200)' ), strpos( $html, 'Failed (500)' ), 'newest first' );
 	}
 
+	/**
+	 * The figure counts only incoming failed rows inside the window: an outgoing failed row at 23h59m and an
+	 * incoming one at 24h01m are both left out, and it matches a direct count.
+	 */
+	public function test_failed_24h_figure_matches_a_direct_count_at_the_window_edge(): void {
+		$this->row(
+			array(
+				'code'        => 500,
+				'result'      => DeliveryTable::RESULT_FAILED,
+				'created_gmt' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
+			)
+		);
+		$this->row(
+			array(
+				'code'        => 500,
+				'result'      => DeliveryTable::RESULT_FAILED,
+				'created_gmt' => gmdate( 'Y-m-d H:i:s', time() - ( 24 * HOUR_IN_SECONDS + MINUTE_IN_SECONDS ) ),
+			)
+		);
+		$this->row(
+			array(
+				'code'        => 500,
+				'result'      => DeliveryTable::RESULT_FAILED,
+				'created_gmt' => gmdate( 'Y-m-d H:i:s', time() - ( 23 * HOUR_IN_SECONDS + 59 * MINUTE_IN_SECONDS ) ),
+			)
+		);
+		$this->row(
+			array(
+				'direction'   => DeliveryTable::DIRECTION_OUTGOING,
+				'method'      => null,
+				'webhook_id'  => 1,
+				'code'        => 500,
+				'result'      => DeliveryTable::RESULT_FAILED,
+				'created_gmt' => gmdate( 'Y-m-d H:i:s', time() - ( 23 * HOUR_IN_SECONDS + 59 * MINUTE_IN_SECONDS ) ),
+			)
+		);
+
+		global $wpdb;
+		$since  = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
+		$direct = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . DeliveryTable::name() . ' WHERE result = %d AND created_gmt >= %s AND direction = %d', DeliveryTable::RESULT_FAILED, $since, DeliveryTable::DIRECTION_INCOMING ) ); // phpcs:ignore WordPress.DB -- Test counts rows directly; the table name is ours.
+
+		$this->assertSame( 2, $direct, 'the incoming rows at 1h and 23h59m count; the outgoing one and the one at 24h01m do not' );
+		$this->assertStringContainsString( sprintf( '%d failed in the last 24 hours', $direct ), $this->render() );
+	}
+
 	public function test_empty_state_names_watched_paths_and_links_to_settings(): void {
 		$html = $this->render();
 		$this->assertStringContainsString( 'Watching these paths:', $html );
