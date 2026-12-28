@@ -96,6 +96,47 @@ class ListScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '1 failed in the last 24 hours', $this->render() );
 	}
 
+	/**
+	 * Store a row created this many seconds ago.
+	 *
+	 * @param int $seconds_ago How old the row is.
+	 * @param int $result      DeliveryTable::RESULT_*.
+	 * @param int $direction   DeliveryTable::DIRECTION_*.
+	 */
+	private function row_ago( int $seconds_ago, int $result, int $direction = DeliveryTable::DIRECTION_OUTGOING ): void {
+		DeliveryTable::insert(
+			array(
+				'created_gmt' => gmdate( 'Y-m-d H:i:s', time() - $seconds_ago ),
+				'result'      => $result,
+				'topic'       => 'order.created',
+				'direction'   => $direction,
+			)
+		);
+	}
+
+	/**
+	 * The same condition as the screen's figure, counted directly.
+	 *
+	 * @param int $direction DeliveryTable::DIRECTION_*.
+	 */
+	private function direct_failed_count( int $direction = DeliveryTable::DIRECTION_OUTGOING ): int {
+		global $wpdb;
+		$since = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . DeliveryTable::name() . ' WHERE result = %d AND created_gmt >= %s AND direction = %d', DeliveryTable::RESULT_FAILED, $since, $direction ) ); // phpcs:ignore WordPress.DB -- Test counts rows directly; the table name is ours.
+	}
+
+	/** The window's edges: only the failed outgoing row at 23h59m counts; the others are outside it or not failed. */
+	public function test_failed_24h_figure_matches_a_direct_count_at_the_window_edge(): void {
+		$this->row_ago( 23 * HOUR_IN_SECONDS + 59 * MINUTE_IN_SECONDS, DeliveryTable::RESULT_FAILED );
+		$this->row_ago( 24 * HOUR_IN_SECONDS + MINUTE_IN_SECONDS, DeliveryTable::RESULT_FAILED );
+		$this->row_ago( HOUR_IN_SECONDS, DeliveryTable::RESULT_DELIVERED );
+		$this->row_ago( HOUR_IN_SECONDS, DeliveryTable::RESULT_FAILED, DeliveryTable::DIRECTION_INCOMING );
+
+		$direct = $this->direct_failed_count();
+		$this->assertSame( 1, $direct, 'the row at 23h59m counts; the one at 24h01m does not' );
+		$this->assertStringContainsString( sprintf( '%d failed in the last 24 hours', $direct ), $this->render() );
+	}
+
 	public function test_empty_state_has_text_and_link(): void {
 		$html = $this->render();
 		$this->assertStringContainsString( 'Nothing has been sent yet.', $html );
