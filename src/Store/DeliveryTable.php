@@ -5,7 +5,7 @@
  * @package Performant\WebhookLog
  */
 
-// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Our own table; the name comes from name() and every value is prepared.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Our own table; the name comes from name() and every value is prepared and the SQL fragments are constants.
 
 namespace Performant\WebhookLog\Store;
 
