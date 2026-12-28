@@ -47,13 +47,17 @@ class RestRoutesTest extends WebhookLabTestCase {
 	/**
 	 * Dispatch a request.
 	 *
-	 * @param string              $method GET or DELETE.
-	 * @param string              $path   Path under the namespace.
-	 * @param array<string,mixed> $params Query parameters.
+	 * @param string              $method  GET or DELETE.
+	 * @param string              $path    Path under the namespace.
+	 * @param array<string,mixed> $params  Query parameters.
+	 * @param string|null         $nonce   The X-WP-Nonce header, when sent.
 	 */
-	private function call( string $method, string $path, array $params = array() ): \WP_REST_Response {
+	private function call( string $method, string $path, array $params = array(), ?string $nonce = null ): \WP_REST_Response {
 		$request = new WP_REST_Request( $method, '/' . Routes::NAMESPACE . $path );
 		$request->set_query_params( $params );
+		if ( null !== $nonce ) {
+			$request->set_header( 'X-WP-Nonce', $nonce );
+		}
 		return rest_get_server()->dispatch( $request );
 	}
 
@@ -240,21 +244,46 @@ class RestRoutesTest extends WebhookLabTestCase {
 	/** Delete removes one row; delete-bodies keeps rows. */
 	public function test_delete_row_and_bodies(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$a = $this->row( array( 'request_body' => 'a' ) );
-		$b = $this->row( array( 'response_body' => 'b' ) );
-		$c = $this->row( array( 'request_body' => 'c' ) );
+		$a     = $this->row( array( 'request_body' => 'a' ) );
+		$b     = $this->row( array( 'response_body' => 'b' ) );
+		$c     = $this->row( array( 'request_body' => 'c' ) );
+		$nonce = wp_create_nonce( 'wp_rest' );
 
-		$this->assertSame( 404, $this->call( 'DELETE', '/deliveries/999999' )->get_status() );
-		$this->assertSame( 200, $this->call( 'DELETE', "/deliveries/$a" )->get_status() );
+		$this->assertSame( 404, $this->call( 'DELETE', '/deliveries/999999', array(), $nonce )->get_status() );
+		$this->assertSame( 200, $this->call( 'DELETE', "/deliveries/$a", array(), $nonce )->get_status() );
 		$this->assertNull( DeliveryTable::get( $a ) );
 		$this->assertNotNull( DeliveryTable::get( $b ) );
 
 		$this->row( array( 'request_body' => 'd' ) );
-		$data = $this->call( 'DELETE', '/bodies' )->get_data();
+		$data = $this->call( 'DELETE', '/bodies', array(), $nonce )->get_data();
 		$this->assertSame( 3, $data['cleared'] );
 		$this->assertTrue( $data['done'] );
 		$this->assertSame( 3, DeliveryTable::count() );
 		$this->assertNull( DeliveryTable::get( $c )['request_body'] );
+	}
+
+	/**
+	 * Deleting needs the REST nonce too (SPEC §9, §13). An application-password request has no cookie nonce,
+	 * so without this check it could delete rows; a refused delete must leave the rows and their bodies alone.
+	 */
+	public function test_delete_needs_the_nonce_and_removes_nothing_without_it(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$a = $this->row( array( 'request_body' => 'a' ) );
+
+		foreach ( array( null, 'not-a-nonce' ) as $nonce ) {
+			$refused = $this->call( 'DELETE', "/deliveries/$a", array(), $nonce );
+			$this->assertSame( 403, $refused->get_status(), 'delete row, nonce: ' . ( $nonce ?? 'none' ) );
+			$this->assertSame( 'perfwhlog_bad_nonce', $refused->get_data()['code'] );
+
+			$refused = $this->call( 'DELETE', '/bodies', array(), $nonce );
+			$this->assertSame( 403, $refused->get_status(), 'delete bodies, nonce: ' . ( $nonce ?? 'none' ) );
+			$this->assertSame( 'perfwhlog_bad_nonce', $refused->get_data()['code'] );
+		}
+		$this->assertNotNull( DeliveryTable::get( $a ) );
+		$this->assertSame( 'a', DeliveryTable::get( $a )['request_body'] );
+
+		$this->assertSame( 200, $this->call( 'DELETE', "/deliveries/$a", array(), wp_create_nonce( 'wp_rest' ) )->get_status() );
+		$this->assertNull( DeliveryTable::get( $a ) );
 	}
 
 	/** A dropped table is brought back. */
@@ -273,7 +302,7 @@ class RestRoutesTest extends WebhookLabTestCase {
 		$id = $this->row( array( 'direction' => DeliveryTable::DIRECTION_INCOMING ) );
 
 		$this->assertSame( 404, $this->call( 'GET', "/deliveries/$id" )->get_status() );
-		$this->assertSame( 404, $this->call( 'DELETE', "/deliveries/$id" )->get_status() );
+		$this->assertSame( 404, $this->call( 'DELETE', "/deliveries/$id", array(), wp_create_nonce( 'wp_rest' ) )->get_status() );
 		$this->assertNotNull( DeliveryTable::get( $id, DeliveryTable::DIRECTION_INCOMING ) );
 	}
 }

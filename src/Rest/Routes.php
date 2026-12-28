@@ -34,7 +34,8 @@ final class Routes {
 	 * Register the routes (on rest_api_init).
 	 */
 	public static function register(): void {
-		$can = array( self::class, 'can_manage' );
+		$can   = array( self::class, 'can_manage' );
+		$write = array( self::class, 'can_resend' );
 
 		register_rest_route(
 			self::NAMESPACE,
@@ -58,7 +59,7 @@ final class Routes {
 				array(
 					'methods'             => WP_REST_Server::DELETABLE,
 					'callback'            => array( self::class, 'delete_delivery' ),
-					'permission_callback' => $can,
+					'permission_callback' => $write,
 				),
 			)
 		);
@@ -68,7 +69,7 @@ final class Routes {
 			array(
 				'methods'             => WP_REST_Server::DELETABLE,
 				'callback'            => array( self::class, 'delete_bodies' ),
-				'permission_callback' => $can,
+				'permission_callback' => $write,
 			)
 		);
 		// The only route that sends anything: it takes a row id and nothing else (SPEC §13).
@@ -84,8 +85,8 @@ final class Routes {
 	}
 
 	/**
-	 * Permission callback for the resend route: the capability, then a REST nonce checked here too, so a
-	 * request that is not cookie-authenticated (such as an application password) cannot send either.
+	 * Permission callback for every write (resend and both deletes): the capability, then a REST nonce, so a
+	 * request that is not cookie-authenticated (such as an application password) cannot change anything.
 	 *
 	 * @param WP_REST_Request $request The request.
 	 * @return true|WP_Error
