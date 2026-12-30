@@ -1,4 +1,5 @@
 === Performant Webhook Log ===
+Contributors: performantweb
 Tags: webhook log, woocommerce webhooks, webhook, log, debug
 Requires at least: 6.8
 Tested up to: 7.2
