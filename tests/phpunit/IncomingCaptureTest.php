@@ -169,8 +169,7 @@ class IncomingCaptureTest extends WebhookLabTestCase {
 	/** A 300-character path is stored as its first 255 characters (the row builder cuts it). */
 	public function test_long_path_is_cut(): void {
 		$long  = '/' . str_repeat( 'a', 299 );
-		$write = new \ReflectionMethod( CallListener::class, 'write' );
-		$write->setAccessible( true );
+		$write = perfwhlog_accessible( new \ReflectionMethod( CallListener::class, 'write' ) );
 		$write->invoke( null, 'POST', $long, 200, microtime( true ) );
 		$rows = $this->rows();
 		$this->assertCount( 1, $rows );

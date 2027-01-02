@@ -85,7 +85,7 @@ class DiagnosticsTest extends WebhookLabTestCase {
 	 * so the private problems() gets null directly, the value webhook_counts() returns without it.
 	 */
 	public function test_missing_woocommerce_is_a_problem(): void {
-		$problems = ( new \ReflectionMethod( Diagnostics::class, 'problems' ) )->invoke( null, null );
+		$problems = perfwhlog_accessible( new \ReflectionMethod( Diagnostics::class, 'problems' ) )->invoke( null, null );
 
 		$this->assertContains( 'WooCommerce is not active, so nothing is logged.', $problems );
 	}
