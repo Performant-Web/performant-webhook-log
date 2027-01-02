@@ -24,21 +24,31 @@ abstract class WebhookLabTestCase extends WP_UnitTestCase {
 		// The test suite's roles lack WooCommerce's capabilities, which a webhook's user needs to build payloads.
 		WC_Install::create_roles();
 		wp_roles()->for_site();
-		// The deliveries table (a temporary one, dropped with the test).
+		// A real deliveries table: latest_disabled() reads it twice in one query, which MySQL refuses on a temporary table.
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->drop_deliveries_table();
 		\Performant\WebhookLog\Lifecycle\Installer::install_site();
 		perfwhlog_lab_on();
 		perfwhlog_lab_reset();
 	}
 
 	/**
-	 * Remove the lab's filters, then the webhooks the test saved. The set-up's DDL commits the test's transaction, so
-	 * a saved webhook outlives the rollback; the delete runs after the rollback, or the rollback would undo it.
+	 * Remove the lab's filters, then the webhooks the test saved and the deliveries table. The set-up's DDL commits the
+	 * test's transaction, so a saved webhook outlives the rollback; the delete runs after the rollback, or the rollback
+	 * would undo it.
 	 */
 	public function tear_down(): void {
 		perfwhlog_lab_off();
 		parent::tear_down();
 		global $wpdb;
 		$wpdb->query( "DELETE FROM {$wpdb->prefix}wc_webhooks" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a test-only cleanup of the table name.
+		$this->drop_deliveries_table();
 		wp_cache_flush();
+	}
+
+	private function drop_deliveries_table(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . \Performant\WebhookLog\Store\DeliveryTable::name() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL -- Test cleanup.
 	}
 }
