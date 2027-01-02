@@ -21,7 +21,7 @@ class DisabledNoticeTest extends WebhookLabTestCase {
 
 	public function tear_down(): void {
 		delete_option( Settings::DISMISSED );
-		( new \ReflectionProperty( ListScreen::class, 'webhooks' ) )->setValue( null, null );
+		perfwhlog_accessible( new \ReflectionProperty( ListScreen::class, 'webhooks' ) )->setValue( null, null );
 		unset( $_GET['row'], $_REQUEST['_wpnonce'], $_GET['_wpnonce'] );
 		parent::tear_down();
 	}
@@ -39,7 +39,7 @@ class DisabledNoticeTest extends WebhookLabTestCase {
 
 	/** The notice's HTML, with a fresh webhook map. */
 	private function notice(): string {
-		( new \ReflectionProperty( ListScreen::class, 'webhooks' ) )->setValue( null, null );
+		perfwhlog_accessible( new \ReflectionProperty( ListScreen::class, 'webhooks' ) )->setValue( null, null );
 		ob_start();
 		DisabledNotice::render();
 		return (string) ob_get_clean();
